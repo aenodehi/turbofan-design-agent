@@ -71,8 +71,8 @@ shows plainly which specialist performed which step.
 ### Install
 
 ```bash
-git clone https://github.com/<your-username>/<your-repo>.git
-cd <your-repo>
+git clone https://github.com/aenodehi/turbofan-design-agent.git
+cd turbofan-design-agent
 
 # Each component is its own uv project
 for d in Engine_Sizing_Agent Engine_Analysis_Agent Engine_Orchestrator; do
