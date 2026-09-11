@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "engine-sizing-agent": {
+      "url": "http://127.0.0.1:9001/mcp"
+    },
+    "engine-analysis-agent": {
+      "url": "http://127.0.0.1:9002/mcp"
+    }
+  }
+}

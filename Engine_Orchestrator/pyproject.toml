@@ -1,0 +1,19 @@
+[project]
+name = "engine-orchestrator"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14.0"
+dependencies = [
+    "fastmcp>=4.0.2",
+    "google-genai>=2.22.0",
+    "opik>=2.2.58",
+    "pydantic-settings>=2.15.0",
+]
+
+[project.scripts]
+engine-orchestrator = "engine_orchestrator:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"

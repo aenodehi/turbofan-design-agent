@@ -1,0 +1,103 @@
+{
+  "_source": "Table I, Performance Guarantees, Phase III FTS engines",
+  "_notes": {
+    "1": "Net thrust at maximum augmented and maximum nonaugmented shall not be less than 97% of the production engine ratings.",
+    "2": "SFCs for all thrust values shown shall not be more than 105% of the production SFC at the same thrust values.",
+    "3": "Airflow and airflow variations for all power settings and flight conditions shall be the same as the production engine guarantees.",
+    "6": "Thrust is along exhaust nozzle centerline.",
+    "8": "6% corrected secondary airflow at S.L.; 2% corrected secondary airflow at altitude."
+  },
+  "_caveat": "Idle and maximum-reverse rows are omitted: they are governed by fuel-flow limits and reverse-thrust geometry rather than by the cycle parameters this tool computes.",
+  "guarantee_points": [
+    {
+      "point_id": "max_augmented_SL_std",
+      "power_setting": "Maximum augmented",
+      "altitude_ft": 0,
+      "mach": 0.0,
+      "min_net_thrust_lbf": 56740,
+      "max_sfc": 1.83,
+      "airflow_lbm_per_sec": 660
+    },
+    {
+      "point_id": "min_nonaugmented_SL_std",
+      "power_setting": "Minimum nonaugmented",
+      "altitude_ft": 0,
+      "mach": 0.0,
+      "min_net_thrust_lbf": 35490,
+      "max_sfc": 0.75,
+      "airflow_lbm_per_sec": 660
+    },
+    {
+      "point_id": "max_augmented_SL_hot",
+      "power_setting": "Maximum augmented (Std +40 F)",
+      "altitude_ft": 0,
+      "mach": 0.0,
+      "min_net_thrust_lbf": 49860,
+      "max_sfc": 1.90,
+      "airflow_lbm_per_sec": 608
+    },
+    {
+      "point_id": "max_nonaugmented_SL_hot",
+      "power_setting": "Maximum nonaugmented (Std +40 F)",
+      "altitude_ft": 0,
+      "mach": 0.0,
+      "min_net_thrust_lbf": 31180,
+      "max_sfc": 0.76,
+      "airflow_lbm_per_sec": 608
+    },
+    {
+      "point_id": "max_augmented_45k_M1p2",
+      "power_setting": "Maximum augmented",
+      "altitude_ft": 45000,
+      "mach": 1.2,
+      "min_net_thrust_lbf": 19630,
+      "max_sfc": 1.90,
+      "airflow_lbm_per_sec": 248
+    },
+    {
+      "point_id": "max_augmented_45k_M1p2_hot",
+      "power_setting": "Maximum augmented (Std +10 C)",
+      "altitude_ft": 45000,
+      "mach": 1.2,
+      "min_net_thrust_lbf": 18140,
+      "max_sfc": 1.96,
+      "airflow_lbm_per_sec": 237
+    },
+    {
+      "point_id": "partial_augmented_65k_M2p7",
+      "power_setting": "Partial augmented",
+      "altitude_ft": 65000,
+      "mach": 2.7,
+      "min_net_thrust_lbf": 15900,
+      "max_sfc": 1.54,
+      "airflow_lbm_per_sec": 341
+    },
+    {
+      "point_id": "partial_augmented_65k_M2p61_hot",
+      "power_setting": "Partial augmented (Std +10 C)",
+      "altitude_ft": 65000,
+      "mach": 2.61,
+      "min_net_thrust_lbf": 15000,
+      "max_sfc": 1.63,
+      "airflow_lbm_per_sec": 311
+    },
+    {
+      "point_id": "partial_nonaugmented_36150_M0p85",
+      "power_setting": "Partial nonaugmented",
+      "altitude_ft": 36150,
+      "mach": 0.85,
+      "min_net_thrust_lbf": 5000,
+      "max_sfc": 1.06,
+      "airflow_lbm_per_sec": 236
+    },
+    {
+      "point_id": "partial_nonaugmented_15k_M0p50",
+      "power_setting": "Partial nonaugmented",
+      "altitude_ft": 15000,
+      "mach": 0.50,
+      "min_net_thrust_lbf": 5000,
+      "max_sfc": 1.09,
+      "airflow_lbm_per_sec": 327
+    }
+  ]
+}

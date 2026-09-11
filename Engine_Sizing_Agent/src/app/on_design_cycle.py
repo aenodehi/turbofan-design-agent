@@ -1,0 +1,268 @@
+"""
+On-design parametric cycle analysis for a mixed-flow afterburning turbofan.
+
+Implements Eqs. (7-95a) through (7-95ax) from:
+  Mattingly, J.D., "Elements of Gas Turbine Propulsion", Section 7-6,
+  "Summary of Equations - Mixed-Flow Afterburning Turbofan Engine".
+
+NOTE: this is on-design (single flight condition, single design point)
+cycle analysis only. Off-design / multi-point matching (Ch. 8) is a
+SEPARATE module - it requires an iterative solution and takes an
+on-design result like this one as its reference condition.
+"""
+
+from dataclasses import dataclass
+from math import sqrt
+
+
+@dataclass
+class CycleInputs:
+    """Inputs to the on-design cycle, per the book's own 'Summary of
+    Equations - Mixed-Flow Afterburning Turbofan Engine' input list."""
+
+    M0: float
+    T0: float  # Rankine
+    gamma_c: float
+    cp_c: float  # Btu/(lbm*R)
+    gamma_t: float
+    cp_t: float
+    h_PR: float  # Btu/lbm
+    gamma_AB: float
+    cp_AB: float
+    pi_d_max: float
+    pi_b: float
+    pi_AB: float
+    pi_M_max: float
+    pi_n: float
+    e_c: float
+    e_f: float
+    e_t: float
+    eta_b: float
+    eta_AB: float
+    eta_m: float
+    P0_over_P9: float
+    Tt4: float  # Rankine
+    Tt7: float  # Rankine, afterburner exit
+    pi_c: float
+    pi_f: float
+    M6: float  # core Mach number at mixer entrance -- a DESIGN CHOICE,
+    # confirmed as a required input by Example 7-10 (M6 = 0.4 given there),
+    # not something derived. Missed in the first draft of this module.
+    afterburner_on: bool = False
+    g_c: float = 32.174
+
+
+@dataclass
+class CycleOutputs:
+    F_over_m0: float  # specific thrust, lbf/(lbm/sec)
+    f: float
+    f_AB: float
+    f_O: float
+    S: float  # TSFC, (lbm/hr)/lbf
+    alpha: float  # bypass ratio (derived, not input, for this cycle type)
+    eta_T: float
+    eta_P: float
+    eta_O: float
+    eta_c: float
+    eta_t: float
+    tau_c: float
+    tau_f: float
+    tau_t: float
+    M16: float
+    M6A: float
+
+
+_BTU_TO_FTLBF = 778.16  # verified against Example 7-6's own worked arithmetic:
+# Rc = (gc-1)/gc * (cpc * 778.16) = 53.36 ft*lbf/(lbm*R), matching the book exactly.
+_SEC_TO_HR = 3600  # verified against Example 7-6's S formula, which explicitly
+# multiplies by 3600 to convert (lbm/sec)/lbf to the conventional (lbm/hr)/lbf.
+
+
+def _R_from_gamma_cp(gamma: float, cp: float) -> float:
+    """Eq. (7-95a)/(7-95b)/(7-95c): R = (gamma-1)/gamma * cp.
+
+    cp is given in Btu/(lbm*R); R must come out in ft*lbf/(lbm*R) for the
+    rest of the equations (a0, thrust, etc.) to be dimensionally correct.
+    The original version of this function OMITTED the Btu->ft*lbf
+    conversion entirely, producing an R ~11000x too small and a nonsense
+    speed of sound (34.7 ft/sec instead of the correct ~968 ft/sec) --
+    caught by comparing against Example 7-6's own worked numbers.
+    """
+    return (gamma - 1) / gamma * cp * _BTU_TO_FTLBF
+
+
+def _mfp(M: float, gamma: float, R: float, gc: float) -> float:
+    """Mass flow parameter, Eq. (3-13)."""
+    return (M * sqrt(gamma * gc / R)) / (
+        (1 + (gamma - 1) / 2 * M**2) ** ((gamma + 1) / (2 * (gamma - 1)))
+    )
+
+
+def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
+    """Direct implementation of Eqs. (7-95a)-(7-95ax)."""
+    gc = inp.g_c
+
+    R_c = _R_from_gamma_cp(inp.gamma_c, inp.cp_c)
+    R_t = _R_from_gamma_cp(inp.gamma_t, inp.cp_t)
+    R_AB = _R_from_gamma_cp(inp.gamma_AB, inp.cp_AB)
+
+    a0 = sqrt(inp.gamma_c * R_c * gc * inp.T0)
+    V0 = a0 * inp.M0
+
+    tau_r = 1 + (inp.gamma_c - 1) / 2 * inp.M0**2
+    pi_r = tau_r ** (inp.gamma_c / (inp.gamma_c - 1))
+    eta_r = 1.0 if inp.M0 <= 1 else 1 - 0.075 * (inp.M0 - 1) ** 1.35
+    pi_d = inp.pi_d_max * eta_r
+
+    tau_lambda = inp.cp_t * inp.Tt4 / (inp.cp_c * inp.T0)
+    tau_lambda_AB = inp.cp_AB * inp.Tt7 / (inp.cp_c * inp.T0)
+
+    tau_c = inp.pi_c ** ((inp.gamma_c - 1) / (inp.gamma_c * inp.e_c))
+    eta_c = (inp.pi_c ** ((inp.gamma_c - 1) / inp.gamma_c) - 1) / (tau_c - 1)
+
+    f = (tau_lambda - tau_r * tau_c) / (
+        inp.eta_b * inp.h_PR / (inp.cp_c * inp.T0) - tau_lambda
+    )
+
+    tau_f = inp.pi_f ** ((inp.gamma_c - 1) / (inp.gamma_c * inp.e_f))
+    eta_f = (inp.pi_f ** ((inp.gamma_c - 1) / inp.gamma_c) - 1) / (tau_f - 1)
+
+    pressure_match_term = 1 - (inp.pi_f / (inp.pi_c * inp.pi_b)) ** (
+        (inp.gamma_t - 1) * inp.e_t / inp.gamma_t
+    )
+    alpha = (
+        inp.eta_m * (1 + f) * (tau_lambda / tau_r) * pressure_match_term
+        - (tau_c - 1)
+    ) / (tau_f - 1)
+
+    tau_t = 1 - (1 / (inp.eta_m * (1 + f))) * (tau_r / tau_lambda) * (
+        tau_c - 1 + alpha * (tau_f - 1)
+    )
+    pi_t = tau_t ** (inp.gamma_t / ((inp.gamma_t - 1) * inp.e_t))
+    eta_t = (1 - tau_t) / (1 - tau_t ** (1 / inp.e_t))
+
+    # ---- Mixer (Eqs. 7-95v - 7-95aj) ----
+    # BUG FIX: Eq. (7-95v) is Pt16/Pt6 = pi_f/(pi_c*pi_b*pi_t) -- the pi_t
+    # term was originally missing here, which caused a math domain error
+    # (negative value inside sqrt for M16) during the first smoke test.
+    Pt16_over_Pt6 = inp.pi_f / (inp.pi_c * inp.pi_b * pi_t)
+
+    M16 = sqrt(
+        2
+        / (inp.gamma_c - 1)
+        * (
+            (
+                Pt16_over_Pt6
+                * (1 + (inp.gamma_t - 1) / 2 * inp.M6**2) ** (inp.gamma_t / (inp.gamma_t - 1))
+            )
+            ** ((inp.gamma_c - 1) / inp.gamma_c)
+            - 1
+        )
+    )
+
+    alpha_prime = alpha / (1 + f)
+    cp_6A = (inp.cp_t + alpha_prime * inp.cp_c) / (1 + alpha_prime)
+    R_6A = (R_t + alpha_prime * R_c) / (1 + alpha_prime)
+    # BUG FIX: gamma_6A = cp/(cp - R) requires cp and R in the SAME units.
+    # cp_6A here is in Btu/(lbm*R); R_6A is in ft*lbf/(lbm*R) (since R_t,
+    # R_c already went through the 778.16 conversion). Mixing them
+    # directly gave gamma_6A = -0.0049 (nonsense) instead of a value
+    # between gamma_t and gamma_c. Fix: convert cp_6A to ft*lbf units
+    # for this one formula, matching R_6A's units.
+    gamma_6A = (cp_6A * _BTU_TO_FTLBF) / (cp_6A * _BTU_TO_FTLBF - R_6A)
+
+    Tt16_over_Tt6 = (inp.T0 * tau_r * tau_f) / (inp.Tt4 * tau_t)
+    tau_M = (
+        (inp.cp_t / cp_6A)
+        * (1 + alpha_prime * (inp.cp_c / inp.cp_t) * Tt16_over_Tt6)
+        / (1 + alpha_prime)
+    )
+
+    phi_M6 = (inp.M6**2 * (1 + (inp.gamma_t - 1) / 2 * inp.M6**2)) / (
+        1 + inp.gamma_t * inp.M6**2
+    ) ** 2
+    phi_M16 = (M16**2 * (1 + (inp.gamma_c - 1) / 2 * M16**2)) / (
+        1 + inp.gamma_c * M16**2
+    ) ** 2
+
+    inner_term = 1 / sqrt(phi_M6) + alpha_prime * sqrt(
+        (R_c * inp.gamma_t) / (R_t * inp.gamma_c) * Tt16_over_Tt6 / phi_M16
+    )
+    Phi = (
+        ((1 + alpha_prime) / inner_term) ** 2
+        * (R_6A * inp.gamma_t) / (R_t * gamma_6A)
+        * tau_M
+    )
+
+    M6A = sqrt(
+        (2 * Phi) / (1 - 2 * gamma_6A * Phi + sqrt(1 - 2 * (gamma_6A + 1) * Phi))
+    )
+
+    A16_over_A6 = (alpha_prime * sqrt(Tt16_over_Tt6)) / (
+        (M16 / inp.M6)
+        * sqrt(
+            (inp.gamma_c * R_c) / (inp.gamma_t * R_t)
+            * (1 + (inp.gamma_c - 1) / 2 * M16**2)
+            / (1 + (inp.gamma_t - 1) / 2 * inp.M6**2)
+        )
+    )
+
+    pi_M_ideal = (
+        (1 + alpha_prime) * sqrt(tau_M) / (1 + A16_over_A6)
+    ) * (
+        _mfp(inp.M6, inp.gamma_t, R_t, gc) / _mfp(M6A, gamma_6A, R_6A, gc)
+    )
+    pi_M = inp.pi_M_max * pi_M_ideal
+
+    # ---- Nozzle / afterburner (7-95ak - 7-95au) ----
+    Pt9_over_P9 = inp.P0_over_P9 * pi_r * pi_d * inp.pi_c * inp.pi_b * pi_t * pi_M
+
+    if not inp.afterburner_on:
+        Pt9_over_P9 = Pt9_over_P9 * inp.pi_n
+        cp9, R9, gamma9 = cp_6A, R_6A, gamma_6A
+        f_AB = 0.0
+        T9_over_T0 = (inp.Tt4 * tau_t * tau_M / inp.T0) / (
+            Pt9_over_P9 ** ((gamma9 - 1) / gamma9)
+        )
+    else:
+        Pt9_over_P9 = Pt9_over_P9 * inp.pi_AB * inp.pi_n
+        cp9, R9, gamma9 = inp.cp_AB, R_AB, inp.gamma_AB
+        f_AB = (1 + f / (1 + alpha)) * (
+            tau_lambda_AB - (cp_6A / inp.cp_t) * tau_lambda * tau_t * tau_M
+        ) / (inp.eta_AB * inp.h_PR / (inp.cp_c * inp.T0) - tau_lambda_AB)
+        T9_over_T0 = (inp.Tt7 / inp.T0) / (
+            Pt9_over_P9 ** ((gamma9 - 1) / gamma9)
+        )
+
+    M9 = sqrt(2 / (gamma9 - 1) * (Pt9_over_P9 ** ((gamma9 - 1) / gamma9) - 1))
+    V9_over_a0 = M9 * sqrt((gamma9 * R9 * T9_over_T0) / (inp.gamma_c * R_c))
+    f_O = f / (1 + alpha) + f_AB
+
+    F_over_m0 = (a0 / gc) * (
+        (1 + f_O) * V9_over_a0
+        - inp.M0
+        + (1 + f_O) * (R9 / R_c) * (T9_over_T0 / V9_over_a0) * (1 - inp.P0_over_P9) / inp.gamma_c
+    )
+    # BUG FIX: S must be in (lbm/hr)/lbf, but f_O/(F/m0) alone gives
+    # (lbm/sec)/lbf -- missing the 3600 sec->hr conversion. Confirmed
+    # against Example 7-6's own arithmetic: S = 3600*0.02868/(9*18.02).
+    S = _SEC_TO_HR * f_O / F_over_m0
+
+    eta_P = (2 * gc * V0 * F_over_m0) / (
+        a0**2 * ((1 + f_O) * V9_over_a0**2 - inp.M0**2)
+    )
+    # BUG FIX: h_PR must be converted Btu->ft*lbf here too (same 778.16
+    # factor as R), confirmed against Example 7-6's own worked line:
+    # "...2*32.174*0.02868*18400*778.16..." -- the *778.16 is explicit
+    # in the book and was missing here, which produced eta_T > 1
+    # (368.7, an impossible efficiency value) before this fix.
+    eta_T = (a0**2 * ((1 + f_O) * V9_over_a0**2 - inp.M0**2)) / (
+        2 * gc * f_O * inp.h_PR * _BTU_TO_FTLBF
+    )
+    eta_O = eta_P * eta_T
+
+    return CycleOutputs(
+        F_over_m0=F_over_m0, f=f, f_AB=f_AB, f_O=f_O, S=S, alpha=alpha,
+        eta_T=eta_T, eta_P=eta_P, eta_O=eta_O, eta_c=eta_c, eta_t=eta_t,
+        tau_c=tau_c, tau_f=tau_f, tau_t=tau_t, M16=M16, M6A=M6A,
+    )

@@ -1,0 +1,41 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Environments / secrets
+.env
+**/.env
+!.env.sample
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# uv / venvs
+.venv/
+**/.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Eval outputs (regenerable)
+eval_results*.json
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+.nvimlog
+*_01.py
+Engine_Orchestrator/test_*.py
