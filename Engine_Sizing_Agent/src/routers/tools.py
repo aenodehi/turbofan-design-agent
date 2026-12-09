@@ -6,7 +6,7 @@ from ..app.on_design_cycle import CycleInputs, run_on_design_cycle
 from ..app.sweep import compare_to_guarantees, sweep_cycles
 from ..schemas_design import (
     AtmosphereRequest,
-    EvaluateDesignRequest,
+    EvaluateDesignRequest, UncertaintyRequest,
     FlowpathRequest,
     RequirementsRequest,
     SensitivityRequest,
@@ -204,7 +204,8 @@ def register_tools(mcp):
         d = request.design
         r = D.evaluate_requirements([gp.model_dump() for gp in request.guarantee_points],
                                     d.Tt4, d.Tt7, d.pi_c, d.pi_f, a, request.airflow_mode,
-                                    request.corrected_airflow_lbm_per_sec)
+                                    request.corrected_airflow_lbm_per_sec,
+                                    D.limits_with(request.limits), request.design_margins)
         r["method_note"] = D.REQUIREMENTS_NOTE
         return D.rounded(r)
 
@@ -261,6 +262,23 @@ def register_tools(mcp):
             request.design.model_dump(), request.required_thrust_lbf,
             [gp.model_dump() for gp in request.guarantee_points] if request.guarantee_points else None,
             request.airflow_mode, request.max_mach, request.max_airflow_lbm_per_sec,
-            request.max_fan_diameter_ft, request.sizing)
+            request.max_fan_diameter_ft, request.sizing, request.limits, request.design_margins)
         r["rationale"] = request.rationale
         return r
+
+    @mcp.tool()
+    async def run_uncertainty(request: UncertaintyRequest) -> dict:
+        """Robustness check of one candidate: Monte Carlo over component
+        efficiencies and losses (conceptual-design uncertainty) with the
+        engine size held fixed. Returns the probability of meeting every
+        requirement, which requirements fail most, and TSFC and weight
+        percentiles. Run it on the final candidate before asking for approval.
+        """
+        try:
+            return D.uncertainty(
+                request.design.model_dump(), request.required_thrust_lbf,
+                [gp.model_dump() for gp in request.guarantee_points] if request.guarantee_points else None,
+                request.limits, request.design_margins, request.max_airflow_lbm_per_sec,
+                request.max_fan_diameter_ft, request.max_mach, request.n_samples, request.ranges, request.seed)
+        except ValueError as e:
+            return {"error": str(e)}

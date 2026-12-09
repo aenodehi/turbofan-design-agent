@@ -88,6 +88,10 @@ class CycleOutputs:
     stations: dict = None  # {station: (Tt/T0, Pt/P0)}
     flows: dict = None  # per unit total inlet airflow
     exit_mass_ratio: float = 1.0
+    gamma9: float = 0.0
+    cp9: float = 0.0  # Btu/(lbm R)
+    cp6A: float = 0.0
+    Pt9_over_P9: float = 0.0
 
 
 _BTU_TO_FTLBF = 778.16  # verified against Example 7-6's own worked arithmetic:
@@ -337,5 +341,5 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
         tau_c=tau_c, tau_f=tau_f, tau_t=tau_t, M16=M16, M6A=M6A,
         Tt4_1=Tt4_1, pi_t=pi_t, tau_M=tau_M, pi_M=pi_M, M9=M9,
         V9_over_a0=V9_over_a0, a0=a0, stations=stations, flows=flows,
-        exit_mass_ratio=m_exit,
+        exit_mass_ratio=m_exit, gamma9=gamma9, cp9=cp9, cp6A=cp_6A, Pt9_over_P9=Pt9_over_P9,
     )

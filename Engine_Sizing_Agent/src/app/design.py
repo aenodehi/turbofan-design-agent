@@ -67,6 +67,29 @@ SIZING_SOURCE = (
 _BTU = 778.16
 _GC = 32.174
 
+# Engineering realism limits. A design can meet every thrust and SFC target
+# and still be unbuildable; these catch that. All are editable per run.
+DEFAULT_LIMITS = {
+    "Tt3_max_R": 1700.0,  # compressor exit temperature (disk and casing materials)
+    "Pt3_max_psia": 600.0,  # compressor exit pressure (casing and disk loads)
+    "f_overall_max": 0.067,  # stoichiometric fuel-air ratio for hydrocarbon fuel
+    "nozzle_area_ratio_max": 3.0,  # exit-to-throat area ratio of a fighter C-D nozzle
+}
+LIMITS_SOURCE = (
+    "Rules of thumb for current technology, editable per run: compressor exit "
+    "temperature about 1,600-1,800 R, compressor exit pressure casing limit, "
+    "stoichiometric fuel-air ratio 0.067, nozzle exit/throat area ratio up to about 3. "
+    "Fan tip speed is not checked because the cycle does not set shaft speed."
+)
+
+# Conceptual-design uncertainty in component assumptions: (low, high) offsets.
+# Skewed low because conceptual estimates tend to be optimistic.
+DEFAULT_UNCERTAINTY = {
+    "e_c": (-0.02, 0.01), "e_f": (-0.02, 0.01), "e_t": (-0.02, 0.01),
+    "eta_b": (-0.01, 0.0), "eta_AB": (-0.03, 0.01), "pi_b": (-0.02, 0.01),
+    "pi_d_max": (-0.02, 0.0), "pi_n": (-0.02, 0.0),
+}
+
 
 def assumptions_with(overrides: dict | None) -> dict:
     a = dict(DEFAULT_ASSUMPTIONS)
@@ -75,6 +98,92 @@ def assumptions_with(overrides: dict | None) -> dict:
             raise ValueError(f"unknown assumption '{k}'. Valid: {sorted(a)}")
         a[k] = v
     return a
+
+
+def limits_with(overrides: dict | None) -> dict:
+    lim = dict(DEFAULT_LIMITS)
+    for k, v in (overrides or {}).items():
+        if k not in lim:
+            raise ValueError(f"unknown limit '{k}'. Valid: {sorted(lim)}")
+        if v is not None:
+            lim[k] = float(v)
+    return lim
+
+
+def _area_ratio(M: float, g: float) -> float:
+    """Isentropic A/A* (exit area over choked throat area)."""
+    if M <= 1.0:
+        return 1.0
+    return (1 / M) * ((2 / (g + 1)) * (1 + (g - 1) / 2 * M * M)) ** ((g + 1) / (2 * (g - 1)))
+
+
+def realism(out, cond: dict, limits: dict) -> dict:
+    """Engineering realism at one operating condition."""
+    T0, P0 = cond["T0_R"], cond["P0_psia"]
+    Tt3 = out.stations["3"][0] * T0
+    Pt3 = out.stations["3"][1] * P0 if P0 else None
+    ar = _area_ratio(out.M9, out.gamma9) if out.gamma9 else None
+    vals = {"Tt3_R": Tt3, "Pt3_psia": Pt3, "f_overall": out.f_O, "nozzle_area_ratio": ar,
+            "turbine_rotor_inlet_R": out.Tt4_1}
+    v = []
+    if Tt3 > limits["Tt3_max_R"]:
+        v.append(f"Tt3 {Tt3:.0f} R > {limits['Tt3_max_R']:.0f} R")
+    if Pt3 is not None and Pt3 > limits["Pt3_max_psia"]:
+        v.append(f"Pt3 {Pt3:.0f} psia > {limits['Pt3_max_psia']:.0f} psia")
+    if out.f_O > limits["f_overall_max"]:
+        v.append(f"fuel-air {out.f_O:.4f} > {limits['f_overall_max']}")
+    if ar is not None and ar > limits["nozzle_area_ratio_max"]:
+        v.append(f"nozzle A9/A8 {ar:.2f} > {limits['nozzle_area_ratio_max']:.2f}")
+    return {"values": vals, "violations": v}
+
+
+def conservation(out, cond: dict, assumptions: dict, airflow: float | None = None,
+                 tol: float = 1e-6) -> dict:
+    """Independent checks that the solved cycle conserves mass and energy,
+    matches mixer pressures and expands the nozzle consistently. Each
+    residual is relative; all should be ~1e-12 for a correct solution."""
+    a = assumptions
+    T0 = cond["T0_R"]
+    st, fl = out.stations, out.flows
+    core = fl["core"]
+    beta, eps = a["bleed_fraction"], a["cooling_fraction"]
+    alpha = fl["bypass"] / core
+    f_core = fl["fuel_main"] / core
+    m41 = 1 - beta + f_core
+    Tt2, Tt13, Tt3 = st["2"][0] * T0, st["13"][0] * T0, st["3"][0] * T0
+    Tt4, Tt41, Tt5, Tt6A = st["4"][0] * T0, st["4.1"][0] * T0, st["5"][0] * T0, st["6A"][0] * T0
+    cp_c, cp_t = a["cp_c"], a["cp_t"]
+    checks = []
+
+    def add(name, lhs, rhs):
+        r = abs(lhs - rhs) / max(abs(lhs), abs(rhs), 1e-12)
+        checks.append({"check": name, "residual": r, "ok": r < tol})
+
+    # burner energy (per unit core air)
+    add("burner energy", (1 - beta - eps) * cp_c * Tt3 + f_core * a["eta_b"] * a["h_PR"],
+        (1 - beta - eps + f_core) * cp_t * Tt4)
+    # cooling air mixing at turbine inlet
+    add("cooling mix energy", (1 - beta - eps + f_core) * cp_t * Tt4 + eps * cp_c * Tt3, m41 * cp_t * Tt41)
+    # spool power balance
+    p = 0.0
+    if a.get("power_extraction_hp"):
+        if not airflow:
+            p = None
+        else:
+            p = a["power_extraction_hp"] * 550.0 / _BTU / (airflow * core)
+    if p is not None:
+        add("spool power balance", a["eta_m"] * m41 * cp_t * (Tt41 - Tt5),
+            cp_c * (Tt3 - Tt2) + alpha * cp_c * (Tt13 - Tt2) + p)
+    # mixer energy and pressure match
+    add("mixer energy", out.cp6A * Tt6A * (m41 + alpha), cp_t * Tt5 * m41 + cp_c * Tt13 * alpha)
+    add("mixer pressure match (Pt5 = Pt13)", st["5"][1], st["13"][1])
+    # mass balance through the engine (per unit inlet air)
+    add("mass balance", fl["exit"], 1 + fl["fuel_main"] + fl["fuel_afterburner"] - fl["bleed"])
+    # nozzle: jet velocity from the energy equation
+    Tt9 = st["9"][0] * T0
+    T9 = Tt9 / (1 + (out.gamma9 - 1) / 2 * out.M9 ** 2)
+    add("nozzle energy (jet velocity)", out.V9_over_a0 * out.a0, sqrt(2 * _GC * out.cp9 * _BTU * (Tt9 - T9)))
+    return {"checks": checks, "all_ok": all(c["ok"] for c in checks)}
 
 
 def resolve_condition(M0: float, altitude_ft: float | None, T0: float | None,
@@ -357,7 +466,11 @@ def _fan_face_factor(cond: dict, pi_d_max: float) -> float:
 
 def evaluate_point(gp: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
                    assumptions: dict, corrected_airflow: float | None,
-                   use_table_airflow: bool = True) -> dict:
+                   use_table_airflow: bool = True, limits: dict | None = None,
+                   margins: dict | None = None) -> dict:
+    limits = limits or DEFAULT_LIMITS
+    m_thrust = float((margins or {}).get("thrust_pct") or 0.0)
+    m_sfc = float((margins or {}).get("sfc_pct") or 0.0)
     ps = parse_power_setting(gp.get("power_setting", ""))
     dT = gp.get("delta_T_F") if gp.get("delta_T_F") is not None else ps["delta_T_F"]
     cond = resolve_condition(gp["mach"], gp["altitude_ft"], None, dT)
@@ -376,20 +489,21 @@ def evaluate_point(gp: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
     out = run(Tt4, Tt7)
     setting = {"Tt4_R": Tt4, "Tt7_R": Tt7 if ab else None}
     req_F = gp.get("min_net_thrust_lbf")
+    target_F = req_F * (1 + m_thrust / 100) if req_F else None
     if ps["throttle_to_thrust"] and req_F and airflow:
         if ab:
             lo = out.stations["6A"][0] * cond["T0_R"] + 5.0  # afterburner just lit
-            x, status = _solve_throttle(lambda t7: run(Tt4, t7).F_over_m0 * airflow, lo, Tt7, req_F)
+            x, status = _solve_throttle(lambda t7: run(Tt4, t7).F_over_m0 * airflow, lo, Tt7, target_F)
             if x is not None:
                 out, setting = run(Tt4, x), {"Tt4_R": Tt4, "Tt7_R": x}
             label = f"afterburner Tt7 = {x:.0f} R"
         else:
-            x, status = _solve_throttle(lambda t4: run(t4, Tt7).F_over_m0 * airflow, 0.6 * Tt4, Tt4, req_F)
+            x, status = _solve_throttle(lambda t4: run(t4, Tt7).F_over_m0 * airflow, 0.6 * Tt4, Tt4, target_F)
             if x is not None:
                 out, setting = run(x, Tt7), {"Tt4_R": x, "Tt7_R": None}
             label = f"Tt4 = {x:.0f} R" if x else "full throttle"
         notes.append({
-            "solved": f"Throttled to {label} to give exactly the required thrust.",
+            "solved": f"Throttled to {label} to give the required thrust" + (f" plus the {m_thrust:g}% margin." if m_thrust else "."),
             "above": f"Even at the lowest setting ({label}) thrust exceeds the requirement; SFC shown there.",
             "below": "Required thrust not reached even at full throttle.",
         }[status])
@@ -399,6 +513,7 @@ def evaluate_point(gp: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
     sfc_margin = (sfc_max - out.S) / sfc_max * 100 if sfc_max else None
     if not airflow and req_F:
         notes.append("Thrust not compared: no airflow for this point.")
+    rl = realism(out, cond, limits)
     return {
         "point_id": gp.get("point_id", "?"),
         "power_setting": gp.get("power_setting", ""),
@@ -413,15 +528,19 @@ def evaluate_point(gp: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
         "required_max_sfc": sfc_max,
         "thrust_margin_pct": thrust_margin,
         "sfc_margin_pct": sfc_margin,
-        "meets_thrust": None if thrust_margin is None else thrust_margin >= -1e-6,
-        "meets_sfc": None if sfc_margin is None else sfc_margin >= 0,
+        "required_margins_pct": {"thrust": m_thrust, "sfc": m_sfc},
+        "meets_thrust": None if thrust_margin is None else thrust_margin >= m_thrust - 1e-6,
+        "meets_sfc": None if sfc_margin is None else sfc_margin >= m_sfc - 1e-9,
+        "realism": rl["values"],
+        "realism_violations": rl["violations"],
         "notes": " ".join(notes),
     }
 
 
 def evaluate_requirements(points: list[dict], Tt4: float, Tt7: float, pi_c: float,
                           pi_f: float, assumptions: dict, airflow_mode: str = "size",
-                          corrected_airflow: float | None = None) -> dict:
+                          corrected_airflow: float | None = None, limits: dict | None = None,
+                          margins: dict | None = None) -> dict:
     """Check every guarantee point.
 
     airflow_mode:
@@ -445,7 +564,8 @@ def evaluate_requirements(points: list[dict], Tt4: float, Tt7: float, pi_c: floa
             except ValueError:
                 continue
             k = _fan_face_factor(cond, assumptions["pi_d_max"])
-            need.append((gp["min_net_thrust_lbf"] / (out.F_over_m0 * k), gp.get("point_id")))
+            target = gp["min_net_thrust_lbf"] * (1 + float((margins or {}).get("thrust_pct") or 0) / 100)
+            need.append((target / (out.F_over_m0 * k), gp.get("point_id")))
         if not need:
             raise ValueError("no full-power thrust requirement to size the engine on")
         corrected_airflow, sizing_point = max(need)
@@ -455,7 +575,8 @@ def evaluate_requirements(points: list[dict], Tt4: float, Tt7: float, pi_c: floa
     for gp in points:
         try:
             rows.append(evaluate_point(gp, Tt4, Tt7, pi_c, pi_f, assumptions, corrected_airflow,
-                                       use_table_airflow=(airflow_mode == "table")))
+                                       use_table_airflow=(airflow_mode == "table"),
+                                       limits=limits, margins=margins))
         except ValueError as e:
             rows.append({"point_id": gp.get("point_id", "?"), "power_setting": gp.get("power_setting", ""),
                          "error": str(e), "meets_thrust": None, "meets_sfc": None})
@@ -466,7 +587,8 @@ def evaluate_requirements(points: list[dict], Tt4: float, Tt7: float, pi_c: floa
         "sizing_point": sizing_point,
         "points": rows,
         "n_points": len(rows),
-        "n_points_meeting_all": sum(1 for r in rows if "error" not in r and r["meets_thrust"] is not False and r["meets_sfc"] is not False),
+        "n_points_meeting_all": sum(1 for r in rows if "error" not in r and r["meets_thrust"] is not False
+                                    and r["meets_sfc"] is not False and not r.get("realism_violations")),
         "n_points_failed_to_evaluate": sum(1 for r in rows if "error" in r),
         "n_checks_met": sum(1 for c in checks if c),
         "n_checks": len(checks),
@@ -552,8 +674,14 @@ def rounded(obj, sig: int = 5):
 def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                     guarantee_points: list[dict] | None = None, airflow_mode: str = "size",
                     max_mach: float | None = None, max_airflow: float | None = None,
-                    max_fan_diameter_ft: float | None = None, sizing: dict | None = None) -> dict:
+                    max_fan_diameter_ft: float | None = None, sizing: dict | None = None,
+                    limits: dict | None = None, margins: dict | None = None,
+                    corrected_airflow: float | None = None) -> dict:
+    """Evaluate one candidate completely. With corrected_airflow the engine
+    size is fixed (used by the uncertainty analysis) instead of sized."""
     a = assumptions_with(design.get("assumptions"))
+    lim = limits_with(limits)
+    m_thrust = float((margins or {}).get("thrust_pct") or 0.0)
     cond = resolve_condition(design["M0"], design.get("altitude_ft"), design.get("T0"),
                              design.get("delta_T_F", 0.0))
     Tt4, Tt7, pc, pf = design["Tt4"], design["Tt7"], design["pi_c"], design["pi_f"]
@@ -570,21 +698,24 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
 
     # 1. Engine size (corrected airflow), from the design thrust and/or the requirements.
     candidates = []
-    if required_thrust_lbf:
-        candidates.append((required_thrust_lbf / out.F_over_m0 / k_design, "design point"))
     req = None
-    if guarantee_points:
-        if airflow_mode == "size":
-            r0 = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "size")
-            candidates.append((r0["corrected_airflow_lbm_per_sec"], r0["sizing_point"]))
-        elif airflow_mode == "table":
-            req = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "table")
+    if corrected_airflow:
+        candidates.append((corrected_airflow, "fixed engine size"))
+    else:
+        if required_thrust_lbf:
+            candidates.append((required_thrust_lbf * (1 + m_thrust / 100) / out.F_over_m0 / k_design, "design point"))
+        if guarantee_points:
+            if airflow_mode == "size":
+                r0 = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "size", None, lim, margins)
+                candidates.append((r0["corrected_airflow_lbm_per_sec"], r0["sizing_point"]))
+            elif airflow_mode == "table":
+                req = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "table", None, lim, margins)
     if not candidates:
         raise ValueError("give required_thrust_lbf or guarantee_points to size the engine")
     corrected, sizing_point = max(candidates)
     if guarantee_points and req is None:
-        req = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "given", corrected)
-        req["airflow_mode"] = "size"
+        req = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "given", corrected, lim, margins)
+        req["airflow_mode"] = "fixed" if corrected_airflow else "size"
         req["sizing_point"] = sizing_point
     airflow = corrected * k_design
     if a.get("power_extraction_hp"):  # re-solve at the final engine size
@@ -606,8 +737,20 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
         [cond["M0"]] + [g["mach"] for g in (guarantee_points or [])])
     weight = raymer_weight(sls_thrust, mm, out.alpha, has_ab)
 
-    # 4. Size limits and overall verdict.
+    # 4. Realism, conservation, size limits and overall verdict.
+    design_realism = realism(out, cond, lim)
+    sls_realism = realism(sls_out, sls, lim)
+    cons = conservation(out, cond, a, airflow)
     violations = []
+    if required_thrust_lbf and corrected_airflow:
+        F_design = out.F_over_m0 * airflow
+        mg = (F_design - required_thrust_lbf) / required_thrust_lbf * 100
+        if mg < m_thrust - 1e-6:
+            violations.append(f"design point: thrust {mg:.1f}%")
+    for v in design_realism["violations"]:
+        violations.append(f"design point: {v}")
+    for v in sls_realism["violations"]:
+        violations.append(f"sea-level static max: {v}")
     if req:
         for p in req["points"]:
             if "error" in p:
@@ -617,6 +760,10 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                 violations.append(f"{p['point_id']}: thrust {p['thrust_margin_pct']:.1f}%")
             if p["meets_sfc"] is False:
                 violations.append(f"{p['point_id']}: SFC {p['sfc_margin_pct']:.1f}%")
+            for v in p.get("realism_violations") or []:
+                violations.append(f"{p['point_id']}: {v}")
+    if not cons["all_ok"]:
+        violations.append("conservation check failed: " + ", ".join(c["check"] for c in cons["checks"] if not c["ok"]))
     if max_airflow and sls_airflow > max_airflow:
         violations.append(f"airflow {sls_airflow:.0f} lbm/s exceeds limit {max_airflow:.0f}")
     if max_fan_diameter_ft and fp["diameters_ft"]["fan_tip"] > max_fan_diameter_ft:
@@ -647,10 +794,71 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                    "statistical_diameter_ft": weight["diameter_ft"],
                    "max_mach_used": mm, "afterburning": has_ab, "warning": weight["warning"]},
         "requirements": req,
-        "meets_all_requirements": (not violations) if (req or max_airflow or max_fan_diameter_ft) else None,
+        "realism": {"limits": lim, "design_point": design_realism["values"],
+                    "sea_level_static_max": sls_realism["values"]},
+        "conservation": cons,
+        "required_margins_pct": {"thrust": m_thrust, "sfc": float((margins or {}).get("sfc_pct") or 0.0)},
+        "meets_all_requirements": not violations,
         "violations": violations,
         "assumptions_used": a,
         "method_note": ("Cycle: Mattingly Sec. 7-6 with bleed/cooling balances. "
-                        + REQUIREMENTS_NOTE + " Flowpath: " + SIZING_SOURCE
+                        + REQUIREMENTS_NOTE + " Limits: " + LIMITS_SOURCE + " Flowpath: " + SIZING_SOURCE
                         + " Weight: " + weight["method_note"]),
+    })
+
+
+def uncertainty(design: dict, required_thrust_lbf: float | None, guarantee_points: list[dict] | None,
+                limits: dict | None = None, margins: dict | None = None, max_airflow: float | None = None,
+                max_fan_diameter_ft: float | None = None, max_mach: float | None = None,
+                n_samples: int = 200, ranges: dict | None = None, seed: int = 1) -> dict:
+    """Monte Carlo on component assumptions with the engine size held fixed:
+    how likely is this design to still meet every requirement?"""
+    import random
+    rng = random.Random(seed)
+    nominal = evaluate_design(design, required_thrust_lbf, guarantee_points, "size", max_mach,
+                              max_airflow, max_fan_diameter_ft, None, limits, margins)
+    corrected = nominal["engine_size"]["corrected_airflow_lbm_per_sec"]
+    base = assumptions_with(design.get("assumptions"))
+    rg = dict(DEFAULT_UNCERTAINTY)
+    rg.update({k: tuple(v) for k, v in (ranges or {}).items()})
+    n_ok, fails, tsfc, weight, errors = 0, {}, [], [], 0
+    for _ in range(n_samples):
+        a = dict(base)
+        for k, (lo, hi) in rg.items():
+            a[k] = min(1.0, base[k] + rng.uniform(lo, hi)) if k in base else a.get(k)
+        d = dict(design, assumptions={**(design.get("assumptions") or {}), **{k: a[k] for k in rg if k in base}})
+        try:
+            r = evaluate_design(d, required_thrust_lbf, guarantee_points, "size", max_mach, max_airflow,
+                                max_fan_diameter_ft, None, limits, margins, corrected_airflow=corrected)
+        except (ValueError, ZeroDivisionError, TypeError):
+            errors += 1
+            fails["non-physical cycle"] = fails.get("non-physical cycle", 0) + 1
+            continue
+        tsfc.append(r["performance"]["tsfc"])
+        weight.append(r["weight"]["engine_weight_lb"])
+        if r["meets_all_requirements"]:
+            n_ok += 1
+        for v in r["violations"]:
+            where, _, what = v.partition(":")
+            kind = "thrust" if "thrust" in what else "SFC" if "SFC" in what else (what.split() or ["other"])[0]
+            key = f"{where}: {kind}"
+            fails[key] = fails.get(key, 0) + 1
+
+    def pct(xs, q):
+        if not xs:
+            return None
+        xs = sorted(xs)
+        return xs[min(len(xs) - 1, int(q * (len(xs) - 1) + 0.5))]
+    return rounded({
+        "n_samples": n_samples,
+        "probability_meets_all": n_ok / n_samples,
+        "nominal_meets_all": nominal["meets_all_requirements"],
+        "failure_probability_by_requirement": {k: v / n_samples for k, v in sorted(fails.items(), key=lambda x: -x[1])},
+        "tsfc_p5_p50_p95": [pct(tsfc, 0.05), pct(tsfc, 0.5), pct(tsfc, 0.95)],
+        "weight_lb_p5_p50_p95": [pct(weight, 0.05), pct(weight, 0.5), pct(weight, 0.95)],
+        "ranges_used": {k: list(v) for k, v in rg.items()},
+        "engine_size_held_at_corrected_airflow": corrected,
+        "method_note": ("Uniform samples of component efficiencies and losses within the listed offsets "
+                        "(conceptual-design uncertainty, skewed toward lower performance); engine size held at "
+                        "the nominal sizing. A design that passes only at nominal values is fragile."),
     })

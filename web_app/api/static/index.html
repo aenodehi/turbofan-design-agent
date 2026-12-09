@@ -88,6 +88,10 @@ details.as summary{cursor:pointer;font-size:14px;font-weight:600}
 <p class="mut small" style="margin:6px 0 0">CSV columns: point_id, power_setting, mach, altitude_ft, min_net_thrust_lbf, max_sfc, airflow_lbm_per_sec. "(Std +40 F)" in the power setting sets a hot day. Airflow is optional; the agent sizes the engine.</p>
 </section>
 
+<section class="card"><details class="as"><summary>Limits and design margins</summary>
+<div class="grid2" id="lim" style="margin-top:8px"></div>
+<p class="mut small" style="margin:6px 0 0">Engineering realism limits checked at every point, and the margin each requirement must be beaten by. Leave blank for the default shown.</p></details></section>
+
 <section class="card"><details class="as"><summary>Assumptions (defaults: Mattingly Example 7-10)</summary>
 <div class="grid2" id="asm" style="margin-top:8px"></div>
 <p class="mut small" style="margin:6px 0 0">Leave blank to use the default shown.</p></details></section>
@@ -123,18 +127,22 @@ const sgn=v=>v==null?"—":(v>0?"+":"")+(+v).toFixed(1)+"%";
 const pj=t=>{try{return JSON.parse(t)}catch(e){return null}};
 const md=t=>DOMPurify.sanitize(marked.parse(t||""));
 const DEFAULT_GT=[{"point_id":"max_augmented_SL_std","power_setting":"Maximum augmented","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":56740,"max_sfc":1.83,"airflow_lbm_per_sec":660},{"point_id":"min_nonaugmented_SL_std","power_setting":"Minimum nonaugmented","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":35490,"max_sfc":0.75,"airflow_lbm_per_sec":660},{"point_id":"max_augmented_SL_hot","power_setting":"Maximum augmented (Std +40 F)","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":49860,"max_sfc":1.9,"airflow_lbm_per_sec":608},{"point_id":"max_nonaugmented_SL_hot","power_setting":"Maximum nonaugmented (Std +40 F)","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":31180,"max_sfc":0.76,"airflow_lbm_per_sec":608},{"point_id":"max_augmented_45k_M1p2","power_setting":"Maximum augmented","altitude_ft":45000,"mach":1.2,"min_net_thrust_lbf":19630,"max_sfc":1.9,"airflow_lbm_per_sec":248},{"point_id":"max_augmented_45k_M1p2_hot","power_setting":"Maximum augmented (Std +10 C)","altitude_ft":45000,"mach":1.2,"min_net_thrust_lbf":18140,"max_sfc":1.96,"airflow_lbm_per_sec":237},{"point_id":"partial_augmented_65k_M2p7","power_setting":"Partial augmented","altitude_ft":65000,"mach":2.7,"min_net_thrust_lbf":15900,"max_sfc":1.54,"airflow_lbm_per_sec":341},{"point_id":"partial_augmented_65k_M2p61_hot","power_setting":"Partial augmented (Std +10 C)","altitude_ft":65000,"mach":2.61,"min_net_thrust_lbf":15000,"max_sfc":1.63,"airflow_lbm_per_sec":311},{"point_id":"partial_nonaugmented_36150_M0p85","power_setting":"Partial nonaugmented","altitude_ft":36150,"mach":0.85,"min_net_thrust_lbf":5000,"max_sfc":1.06,"airflow_lbm_per_sec":236},{"point_id":"partial_nonaugmented_15k_M0p50","power_setting":"Partial nonaugmented","altitude_ft":15000,"mach":0.5,"min_net_thrust_lbf":5000,"max_sfc":1.09,"airflow_lbm_per_sec":327}];
-const DEFAULT_REQ={M0:0.85,altitude_ft:36150,required_thrust_lbf:5000,engine_type:"mixed_afterburning",objective:"minimum TSFC",max_airflow_lbm_per_sec:660,max_fan_diameter_ft:null,Tt4_max_R:3200,Tt7_max_R:3600,checkpoint:true,assumptions:{},guarantee_points:DEFAULT_GT};
+const DEFAULT_REQ={M0:0.85,altitude_ft:36150,required_thrust_lbf:5000,engine_type:"mixed_afterburning",objective:"minimum TSFC",max_airflow_lbm_per_sec:660,max_fan_diameter_ft:null,Tt4_max_R:3200,Tt7_max_R:3600,checkpoint:true,assumptions:{},limits:null,design_margins:null,guarantee_points:DEFAULT_GT};
+const LIM=[["Tt3_max_R","Compressor exit temp. limit, °R",1700],["Pt3_max_psia","Compressor exit pressure limit, psia",600],["f_overall_max","Overall fuel-air ratio limit",0.067],["nozzle_area_ratio_max","Nozzle A9/A8 limit",3.0],["thrust_pct","Required thrust margin, %",0],["sfc_pct","Required SFC margin, %",0]];
+const MARGIN_KEYS=["thrust_pct","sfc_pct"];
 const ASM=[["e_c","Compressor polytropic eff.",0.90],["e_f","Fan polytropic eff.",0.89],["e_t","Turbine polytropic eff.",0.91],["eta_b","Burner efficiency",0.99],["eta_AB","Afterburner efficiency",0.95],["eta_m","Mechanical efficiency",0.99],["pi_d_max","Inlet pressure recovery",0.98],["pi_b","Burner pressure ratio",0.96],["pi_n","Nozzle pressure ratio",0.98],["M6","Mixer core Mach M₆",0.4],["cooling_fraction","Turbine cooling air, fraction",0],["bleed_fraction","Customer bleed, fraction",0],["power_extraction_hp","Power extraction, hp",0],["h_PR","Fuel heating value, Btu/lbm",18400]];
 const GTC=["point_id","power_setting","mach","altitude_ft","min_net_thrust_lbf","max_sfc","airflow_lbm_per_sec"];
 let GT=[],session="",csession="",chatLog=[],S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};
 
 /* ---------- requirements form ---------- */
+$("lim").innerHTML=LIM.map(([k,l,d])=>`<label>${esc(l)}<input data-k="${k}" placeholder="${d}" inputmode="decimal"></label>`).join("");
 $("asm").innerHTML=ASM.map(([k,l,d])=>`<label>${esc(l)}<input data-k="${k}" placeholder="${d}" inputmode="decimal"></label>`).join("");
 function setForm(r){r=Object.assign({},DEFAULT_REQ,r||{});
   $("M0").value=r.M0??"";$("alt").value=r.altitude_ft??"";$("F").value=r.required_thrust_lbf??"";$("etype").value=r.engine_type||"mixed_afterburning";
   $("obj").value=r.objective||"minimum TSFC";$("maxm").value=r.max_airflow_lbm_per_sec??"";$("maxd").value=r.max_fan_diameter_ft??"";
   $("t4").value=r.Tt4_max_R??"";$("t7").value=r.Tt7_max_R??"";$("ckpt").checked=r.checkpoint!==false;
   document.querySelectorAll("#asm input").forEach(i=>i.value=(r.assumptions||{})[i.dataset.k]??"");
+  document.querySelectorAll("#lim input").forEach(i=>{const k=i.dataset.k;i.value=(MARGIN_KEYS.includes(k)?(r.design_margins||{})[k]:(r.limits||{})[k])??""});
   GT=JSON.parse(JSON.stringify(r.guarantee_points||[]));renderGT()}
 function f(id){const v=$(id).value.trim().replace(/,/g,"");return v===""?null:+v}
 function getForm(){const errs=[];const need=(id,name)=>{const v=f(id);if(v==null||isNaN(v))errs.push(name+" is required");return v};
@@ -144,6 +152,8 @@ function getForm(){const errs=[];const need=(id,name)=>{const v=f(id);if(v==null
   if(r.M0!=null&&(r.M0<0||r.M0>3))errs.push("Mach must be 0–3");
   if(r.altitude_ft!=null&&(r.altitude_ft<0||r.altitude_ft>100000))errs.push("Altitude must be 0–100,000 ft");
   document.querySelectorAll("#asm input").forEach(i=>{const v=i.value.trim();if(v!==""){if(isNaN(+v))errs.push(i.dataset.k+" must be a number");else r.assumptions[i.dataset.k]=+v}});
+  const lim={},mar={};document.querySelectorAll("#lim input").forEach(i=>{const v=i.value.trim(),k=i.dataset.k;if(v!==""){if(isNaN(+v))errs.push(k+" must be a number");else(MARGIN_KEYS.includes(k)?mar:lim)[k]=+v}});
+  r.limits=Object.keys(lim).length?lim:null;r.design_margins=Object.keys(mar).length?mar:null;
   GT.forEach((p,i)=>{const q={...p};["mach","altitude_ft","min_net_thrust_lbf","max_sfc","airflow_lbm_per_sec"].forEach(k=>{if(q[k]===""||q[k]==null)q[k]=null;else q[k]=+q[k]});
     if(!q.point_id)errs.push(`Row ${i+1}: point name is required`);if(q.mach==null||q.altitude_ft==null)errs.push(`Row ${i+1}: Mach and altitude are required`);
     if(q.airflow_lbm_per_sec==null)delete q.airflow_lbm_per_sec;r.guarantee_points.push(q)});
@@ -184,7 +194,7 @@ function derive(){
   const evals=ok("evaluate_design").map((c,i)=>({i,args:(c.args&&c.args.request)||{},r:c.data}));
   const sweep=ok("sweep_engine_cycles").pop();
   return{evals,sweep:sweep&&sweep.data,mat:ok("check_material_feasibility"),comp:ok("check_compressor_feasibility"),
-    wheel:ok("check_wheel_speed_limit"),sens:ok("run_sensitivity").pop()}
+    wheel:ok("check_wheel_speed_limit"),sens:ok("run_sensitivity").pop(),unc:ok("run_uncertainty").pop()}
 }
 function chosen(D){if(!D.evals.length)return null;
   if(S.sel>=0&&S.sel<D.evals.length)return D.evals[S.sel];
@@ -195,7 +205,20 @@ function chosen(D){if(!D.evals.length)return null;
 /* ---------- summary ---------- */
 function pass(p){if(p.error)return`<span class="pill p-bad" title="${esc(p.error)}">Not evaluated</span>`;
   const t=p.meets_thrust,s=p.meets_sfc;if(t===false&&s===false)return`<span class="pill p-bad">Fail thrust, SFC</span>`;
-  if(t===false)return`<span class="pill p-bad">Fail thrust</span>`;if(s===false)return`<span class="pill p-bad">Fail SFC</span>`;return`<span class="pill p-ok">Pass</span>`}
+  if(t===false)return`<span class="pill p-bad">Fail thrust</span>`;if(s===false)return`<span class="pill p-bad">Fail SFC</span>`;
+  if((p.realism_violations||[]).length)return`<span class="pill p-bad" title="${esc(p.realism_violations.join("; "))}">Fail limit</span>`;return`<span class="pill p-ok">Pass</span>`}
+function checksHTML(r,D){const R=r.realism,C=r.conservation;if(!R)return"";const L=R.limits,dp=R.design_point,sl=R.sea_level_static_max;
+  const row=(n,k,lk,d,u)=>{const a=dp[k],b=sl[k],lim=L[lk],bad=[a,b].some(x=>x!=null&&x>lim);return`<tr><td>${n}</td><td class="n">${num(a,d)}</td><td class="n">${num(b,d)}</td><td class="n">${num(lim,d)}${u}</td><td>${bad?'<span class="pill p-bad">Over</span>':'<span class="pill p-ok">OK</span>'}</td></tr>`};
+  let h=`<div class="scroll"><table><thead><tr><th>Limit</th><th class="n">Design pt</th><th class="n">SLS max</th><th class="n">Limit</th><th></th></tr></thead><tbody>`+
+    row("Compressor exit Tt3, °R","Tt3_R","Tt3_max_R",0,"")+row("Compressor exit Pt3, psia","Pt3_psia","Pt3_max_psia",0,"")+
+    row("Overall fuel-air ratio","f_overall","f_overall_max",4,"")+row("Nozzle A9/A8","nozzle_area_ratio","nozzle_area_ratio_max",2,"")+`</tbody></table></div>`;
+  const m=r.required_margins_pct||{};if(m.thrust||m.sfc)h+=`<p class="small" style="margin:6px 0 0">Required margins: thrust ${num(m.thrust,1)}%, SFC ${num(m.sfc,1)}%.</p>`;
+  if(C)h+=`<p class="small" style="margin:6px 0 0">${C.all_ok?'<span class="pill p-ok">OK</span>':'<span class="pill p-bad">Fail</span>'} Conservation checks (${C.checks.length}): mass, burner, spool power, mixer energy and pressure, nozzle; largest residual ${Math.max(...C.checks.map(c=>c.residual)).toExponential(1)}.</p>`;
+  const u=D.unc&&D.unc.data;
+  if(u&&!u.error){const p=u.probability_meets_all,cl=p>=0.8?"p-ok":p>=0.5?"p-warn":"p-bad",top=Object.entries(u.failure_probability_by_requirement||{})[0];
+    h+=`<p class="small" style="margin:6px 0 0"><span class="pill ${cl}">${num(p*100,0)}%</span> Robustness: probability of meeting every requirement with component-efficiency uncertainty (${u.n_samples} samples, engine size fixed)${top?`; most frequent miss ${esc(top[0])} (${num(top[1]*100,0)}%)`:""}. TSFC p5–p95 ${num(u.tsfc_p5_p50_p95[0],3)}–${num(u.tsfc_p5_p50_p95[2],3)}.</p>`}
+  else h+=`<p class="mut small" style="margin:6px 0 0">Robustness not checked yet in this run.</p>`;
+  return`<section class="card" style="margin-bottom:12px"><h2>Engineering checks</h2>${h}</section>`}
 function feasHTML(D){const rows=[];
   D.mat.forEach(c=>{const d=c.data,cool=d.status=="cooling_required";rows.push([cool?"p-warn":"p-ok",cool?"Cooling":"OK",`${esc(d.component)} at ${num(d.temperature_F,0)} °F: ${cool?"above every uncooled material; blade cooling required.":"an uncooled material is available."}`,d.assessment])});
   D.comp.forEach(c=>{const d=c.data,o=d.n_outside_range;rows.push([o?"p-warn":"p-ok",o?"Review":"OK",`Compressor: ${d.n_within_range} of ${d.n_within_range+o} checks in range.`,(d.findings||[]).filter(f=>f.status!="within_range").map(f=>f.message).join(" ")])});
@@ -223,6 +246,7 @@ ${S.approved?"":`<div class="row"><button class="ok" id="approve">Approve design
   h+=`<section class="card" style="margin-bottom:12px"><h2>Compliance by guarantee point</h2>${req?`<div class="scroll"><table><thead><tr><th>Point</th><th class="n">Net thrust, lbf</th><th class="n">Thrust margin</th><th class="n">TSFC</th><th class="n">SFC margin</th><th>Result</th></tr></thead><tbody>`+
     req.points.map(p=>`<tr><td title="${esc(p.notes||p.error||"")}">${esc(p.point_id)}</td>${p.error?`<td colspan="4" class="small bad">${esc(p.error)}</td>`:`<td class="n">${num(p.net_thrust_lbf,0)}</td>`}${p.error?"":`<td class="n">${sgn(p.thrust_margin_pct)}</td><td class="n">${num(p.tsfc,3)}</td><td class="n">${sgn(p.sfc_margin_pct)}</td>`}<td>${pass(p)}</td></tr>`).join("")+`</tbody></table></div><p class="mut small" style="margin:6px 0 0">Each point is computed at its own Mach, altitude and temperature. Hover a point for notes.</p>`:'<p class="mut small">No guarantee table in this run.</p>'}</section>`;
   const sens=D.sens&&D.sens.data;
+  h+=checksHTML(r,D);
   h+=`<div class="cols"><section class="card"><h2>Feasibility</h2>${feasHTML(D)}</section><section class="card"><h2>Sensitivity to assumptions</h2>${sens?`<div class="scroll"><table><thead><tr><th>Assumption change</th><th class="n">Δ TSFC</th><th class="n">Δ Airflow</th><th class="n">Δ Fan Ø</th><th class="n">Δ Weight</th></tr></thead><tbody>`+
     sens.changes.map(c=>c.error?`<tr><td>${esc(c.parameter)} ${esc(c.delta)}</td><td colspan="4" class="bad">${esc(c.error)}</td></tr>`:`<tr><td>${esc(c.parameter)} ${c.delta>0?"+":""}${esc(c.delta)}</td><td class="n">${sgn(c.tsfc_change_pct)}</td><td class="n">${sgn(c.airflow_change_pct)}</td><td class="n">${sgn(c.fan_diameter_change_pct)}</td><td class="n">${sgn(c.weight_change_pct)}</td></tr>`).join("")+`</tbody></table></div>`:'<p class="mut small">The agent runs this on the final design.</p>'}</section>
 </div><section class="card"><h2>Assumptions used</h2><div class="det">${Object.entries(r.assumptions_used||{}).filter(([k])=>!/^(gamma|cp)_/.test(k)).map(([k,v])=>`<div>${esc(k)}<b>${esc(v)}</b></div>`).join("")}</div><p class="mut small" style="margin:6px 0 0">Mattingly Example 7-10 defaults unless overridden. Conceptual-design fidelity; not certified engineering data.</p></section>`;

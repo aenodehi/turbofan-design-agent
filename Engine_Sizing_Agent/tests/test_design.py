@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+import src.app.design as D
+
 from src.app.atmosphere import standard_atmosphere
 from src.app.design import (
     DEFAULT_SENSITIVITY,
@@ -132,3 +134,52 @@ def test_evaluate_design_reports_violations_and_size():
 def test_size_limit_violation():
     r = evaluate_design(DESIGN, 5000, POINTS, max_airflow=100)
     assert any("exceeds limit" in v for v in r["violations"])
+
+
+# --- realism, conservation, margins, uncertainty -------------------------
+
+_GP = [{"point_id": "cruise", "mach": 0.85, "altitude_ft": 36150, "power_setting": "Max dry",
+        "min_net_thrust_lbf": 5000, "max_sfc": 1.1},
+       {"point_id": "takeoff", "mach": 0, "altitude_ft": 0, "power_setting": "Max AB",
+        "min_net_thrust_lbf": 25000}]
+_D = {"M0": 0.85, "altitude_ft": 36150, "Tt4": 3200, "Tt7": 3600, "pi_c": 24, "pi_f": 3.8,
+      "afterburner_on": False}
+
+
+def test_conservation_closes_with_bleed_cooling_power():
+    d = dict(_D, assumptions={"bleed_fraction": 0.01, "cooling_fraction": 0.05, "power_extraction_hp": 200})
+    r = D.evaluate_design(d, 5000, _GP)
+    assert r["conservation"]["all_ok"]
+    assert max(c["residual"] for c in r["conservation"]["checks"]) < 1e-10
+    assert len(r["conservation"]["checks"]) == 7
+
+
+def test_realism_limits_flag_violations():
+    r = D.evaluate_design(dict(_D, pi_c=40, pi_f=5), 5000, _GP, limits={"Tt3_max_R": 1600})
+    assert not r["meets_all_requirements"]
+    assert any("Tt3" in v for v in r["violations"])
+    with pytest.raises(ValueError):
+        D.limits_with({"bogus": 1})
+
+
+def test_nozzle_area_ratio_is_isentropic():
+    assert D._area_ratio(1.0, 1.4) == 1.0
+    assert abs(D._area_ratio(2.0, 1.4) - 1.6875) < 1e-3
+
+
+def test_design_margin_grows_engine_and_can_fail_sfc():
+    base = D.evaluate_design(_D, 5000, _GP)
+    m = D.evaluate_design(_D, 5000, _GP, margins={"thrust_pct": 5})
+    assert m["engine_size"]["corrected_airflow_lbm_per_sec"] > base["engine_size"]["corrected_airflow_lbm_per_sec"]
+    tight = [dict(_GP[0], max_sfc=base["requirements"]["points"][0]["tsfc"] * 1.01), _GP[1]]
+    assert D.evaluate_design(_D, 5000, tight)["meets_all_requirements"]
+    assert not D.evaluate_design(_D, 5000, tight, margins={"sfc_pct": 3})["meets_all_requirements"]
+
+
+def test_uncertainty_is_reproducible_and_bounded():
+    u1 = D.uncertainty(_D, 5000, _GP, n_samples=60, seed=3)
+    u2 = D.uncertainty(_D, 5000, _GP, n_samples=60, seed=3)
+    assert u1 == u2
+    assert 0 <= u1["probability_meets_all"] <= 1
+    lo, mid, hi = u1["tsfc_p5_p50_p95"]
+    assert lo <= mid <= hi

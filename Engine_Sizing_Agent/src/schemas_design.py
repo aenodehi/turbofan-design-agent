@@ -55,6 +55,8 @@ class RequirementsRequest(BaseModel):
         ),
     )
     corrected_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0)
+    limits: Optional[dict] = Field(None, description="Realism limit overrides (see evaluate_design)")
+    design_margins: Optional[dict] = Field(None, description="{thrust_pct, sfc_pct} required margins")
 
 
 class FlowpathRequest(BaseModel):
@@ -101,4 +103,22 @@ class EvaluateDesignRequest(BaseModel):
     max_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0, description="Size limit: maximum sea-level static airflow")
     max_fan_diameter_ft: Optional[float] = Field(None, gt=0, description="Size limit: maximum fan tip diameter")
     sizing: Optional[dict] = None
+    limits: Optional[dict] = Field(None, description="Realism limits to override: Tt3_max_R (1700), Pt3_max_psia (600), f_overall_max (0.067), nozzle_area_ratio_max (3.0)")
+    design_margins: Optional[dict] = Field(None, description="Required margins in percent: {thrust_pct, sfc_pct}. A point passes only if it beats the requirement by this much")
     rationale: Optional[str] = Field(None, description="One sentence: why you are trying this candidate (shown in the iteration log)")
+
+
+class UncertaintyRequest(BaseModel):
+    """Monte Carlo robustness of one candidate at fixed engine size."""
+
+    design: DesignPoint
+    required_thrust_lbf: Optional[float] = Field(None, gt=0)
+    guarantee_points: Optional[List[GuaranteePoint]] = None
+    max_mach: Optional[float] = Field(None, ge=0, le=4)
+    max_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0)
+    max_fan_diameter_ft: Optional[float] = Field(None, gt=0)
+    limits: Optional[dict] = None
+    design_margins: Optional[dict] = None
+    n_samples: int = Field(200, ge=20, le=2000)
+    ranges: Optional[dict] = Field(None, description="Override offset ranges, e.g. {\"e_c\": [-0.03, 0.01]}. Keys: e_c, e_f, e_t, eta_b, eta_AB, pi_b, pi_d_max, pi_n")
+    seed: int = 1

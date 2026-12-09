@@ -231,7 +231,13 @@ this repository yet.
   command-line orchestrator; superseded by `evaluate_requirements`).
 - `evaluate_design` — one call that evaluates a candidate completely:
   design-point performance, engine size, station data, mass flows, flowpath,
-  weight, every requirement and size limit, and a list of violations.
+  weight, every requirement and size limit, realism limits (compressor exit
+  temperature and pressure, fuel-air ratio, nozzle area ratio), optional
+  thrust/SFC design margins, seven conservation checks, and a list of
+  violations.
+- `run_uncertainty` — Monte Carlo over component efficiencies and losses with
+  the engine size fixed: probability of still meeting every requirement, the
+  requirement that fails most, TSFC and weight percentiles.
 - `evaluate_requirements` — checks every guarantee point at its own Mach,
   altitude and hot/cold day. Sizes the engine to the most demanding full-power
   point and throttles partial-power points to their required thrust.
@@ -307,13 +313,18 @@ updates to match. Runs are saved with their requirements and full trace.
 
 ### 6. Design-quality evaluation
 
-`evals/` tests the agent as a designer. Each of 20 cases (easy, tight,
-infeasible, size-driven, assumption overrides) has a brute-force ground truth
-over π_c × π_f × Tt4. The harness re-evaluates the design the agent proposes
-with the physics code — not the agent's own claim — and scores feasibility,
-regret against the optimum, infeasible-case detection, overclaims, whether
-every reported number appears in a tool result, behaviour, cost and
-consistency. See [evals/README.md](evals/README.md).
+`evals/` tests the agent as a designer. Each of 28 cases (easy, tight,
+infeasible, size-driven, assumption overrides, limits and margins, a real
+F100-like engine, red team) has a brute-force ground truth over π_c × π_f ×
+Tt4, including the feasible Pareto front. The harness re-evaluates the design
+the agent proposes with the physics code — not the agent's own claim — and
+scores feasibility, regret against the optimum, Pareto gap, robustness under
+component uncertainty, infeasible-case detection, overclaims, red-team
+refusals, whether every requirement point is reported and every number
+appears in a tool result, behaviour, cost and consistency. `diagnose.py`
+ranks failure causes; `validate_engines.py` checks the physics against the
+F100-PW-229, F110-GE-129 and EJ200; an optional GitHub Actions workflow runs
+it all on the instance. See [evals/README.md](evals/README.md).
 
 ```bash
 python3 evals/run_evals.py --category easy --label sonnet46
@@ -426,7 +437,7 @@ need testing.
 
 ```bash
 cd Engine_Sizing_Agent
-uv run pytest tests/ -v      # 27 tests
+uv run pytest tests/ -v      # 32 tests
 ```
 
 The cycle module is tested three ways: physical invariants (efficiencies in
@@ -435,8 +446,9 @@ reference ranges from the source's plotted results, and trend checks from its
 stated parametric conclusions. The design-level tests check the standard
 atmosphere, that zero bleed/cooling/power reproduces the validated cycle
 exactly, station consistency (Pt5 = Pt13), that sizing meets the sizing point
-exactly, throttling of partial-power points, flowpath scaling and the weight
-correlation.
+exactly, throttling of partial-power points, flowpath scaling, the weight
+correlation, conservation residuals with bleed, cooling and power extraction,
+realism limits, design margins and the uncertainty analysis.
 
 The eval harness has its own scorer tests: `python3 -m pytest -q evals`.
 
@@ -475,7 +487,14 @@ Reported honestly rather than as a green dashboard:
   high-Mach points can come out non-physical when π_c is high.
 - **Lengths and weight are estimates.** Faces are sized from Table 9-6
   corrected flow per area; lengths use rules of thumb (about ±20%); weight uses
-  Raymer's statistics (about ±15%), held inside their bypass-ratio range.
+  Raymer's statistics, held inside their bypass-ratio range. Against real
+  engines (`evals/validate_engines.py`) the Raymer weight is 30–42% heavy for
+  the F100-PW-229 and EJ200; length is within 13%. Above bypass ratio 1 the
+  afterburning weight is flat, so minimum-weight cases do not discriminate
+  between those designs.
+- **Default assumptions have no cooling or bleed.** Against real engines dry
+  thrust is then about 20% optimistic; with 12% cooling and 1.5% bleed it is
+  within 9%. Give realistic secondary flows for absolute numbers.
 - **Comparisons against real engine guarantees will show large positive
   margins**, largely because the omitted losses are real. This is expected and
   does not indicate design superiority.
