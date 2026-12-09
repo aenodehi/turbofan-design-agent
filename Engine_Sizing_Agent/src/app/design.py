@@ -109,6 +109,19 @@ def cycle(cond: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
     return out
 
 
+def cycle_for_thrust(cond: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
+                     afterburner_on: bool, assumptions: dict, thrust_lbf: float):
+    """Cycle at a given net thrust. Power extraction is a fixed horsepower, so
+    its effect per pound of air depends on the airflow, which depends on the
+    specific thrust: iterate a few times."""
+    if not assumptions.get("power_extraction_hp"):
+        return cycle(cond, Tt4, Tt7, pi_c, pi_f, afterburner_on, assumptions)
+    out = cycle(cond, Tt4, Tt7, pi_c, pi_f, afterburner_on, dict(assumptions, power_extraction_hp=0.0))
+    for _ in range(4):
+        out = cycle(cond, Tt4, Tt7, pi_c, pi_f, afterburner_on, assumptions, thrust_lbf / out.F_over_m0)
+    return out
+
+
 def airflow_for(required_thrust_lbf: float | None, airflow: float | None,
                 specific_thrust: float) -> tuple[float | None, str]:
     if airflow:
@@ -258,11 +271,22 @@ def flowpath(out, cond: dict, airflow: float, assumptions: dict, afterburner_on:
     }
 
 
+AB_BPR_MAX = 1.0  # upper end of bypass ratio for low-bypass afterburning fighter engines
+
+
 def raymer_weight(max_thrust_lbf: float, max_mach: float, bypass_ratio: float,
                   afterburning: bool) -> dict:
     """Statistical rubber-engine weight and size (Raymer, Aircraft Design:
     A Conceptual Approach, Ch. 10). T = max sea-level static thrust, lbf."""
     T, M, B = max_thrust_lbf, max(max_mach, 0.0), bypass_ratio
+    warning = None
+    if afterburning and B > AB_BPR_MAX:
+        # The afterburning fit comes from low-bypass fighter engines; its
+        # exp(-0.81 BPR) term collapses outside that range, so hold BPR at
+        # the edge of the range rather than extrapolate.
+        warning = (f"Bypass ratio {B:.2f} is outside the range of the afterburning "
+                   f"statistics (up to about {AB_BPR_MAX}); evaluated at {AB_BPR_MAX}, so weight is uncertain.")
+        B = AB_BPR_MAX
     if afterburning:
         W = 0.063 * T**1.1 * M**0.25 * exp(-0.81 * B)
         L = 0.255 * T**0.4 * M**0.2
@@ -271,7 +295,7 @@ def raymer_weight(max_thrust_lbf: float, max_mach: float, bypass_ratio: float,
         W = 0.084 * T**1.1 * exp(-0.045 * B)
         L = 0.185 * T**0.4 * M**0.2
         D = 0.033 * T**0.5 * exp(0.04 * B)
-    return {"weight_lb": W, "length_ft": L, "diameter_ft": D,
+    return {"weight_lb": W, "length_ft": L, "diameter_ft": D, "warning": warning,
             "method_note": "Raymer, Aircraft Design: A Conceptual Approach, Ch. 10 "
                            "statistical equations for current-technology turbofans; "
                            "about +/-15% for engines like those in its database."}
@@ -416,7 +440,8 @@ def evaluate_requirements(points: list[dict], Tt4: float, Tt7: float, pi_c: floa
             dT = gp.get("delta_T_F") if gp.get("delta_T_F") is not None else ps["delta_T_F"]
             cond = resolve_condition(gp["mach"], gp["altitude_ft"], None, dT)
             try:
-                out = cycle(cond, Tt4, Tt7, pi_c, pi_f, ps["afterburner_on"], assumptions)
+                out = cycle_for_thrust(cond, Tt4, Tt7, pi_c, pi_f, ps["afterburner_on"],
+                                       assumptions, gp["min_net_thrust_lbf"])
             except ValueError:
                 continue
             k = _fan_face_factor(cond, assumptions["pi_d_max"])
@@ -533,7 +558,12 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                              design.get("delta_T_F", 0.0))
     Tt4, Tt7, pc, pf = design["Tt4"], design["Tt7"], design["pi_c"], design["pi_f"]
     ab_design = bool(design.get("afterburner_on"))
-    out = cycle(cond, Tt4, Tt7, pc, pf, ab_design, a)
+    if a.get("power_extraction_hp") and required_thrust_lbf:
+        out = cycle_for_thrust(cond, Tt4, Tt7, pc, pf, ab_design, a, required_thrust_lbf)
+    elif a.get("power_extraction_hp"):
+        out = cycle_for_thrust(cond, Tt4, Tt7, pc, pf, ab_design, a, 10000.0)
+    else:
+        out = cycle(cond, Tt4, Tt7, pc, pf, ab_design, a)
     if not cond["P0_psia"]:
         raise ValueError("give altitude_ft for the design point so the engine can be sized")
     k_design = _fan_face_factor(cond, a["pi_d_max"])
@@ -557,6 +587,8 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
         req["airflow_mode"] = "size"
         req["sizing_point"] = sizing_point
     airflow = corrected * k_design
+    if a.get("power_extraction_hp"):  # re-solve at the final engine size
+        out = cycle(cond, Tt4, Tt7, pc, pf, ab_design, a, airflow)
 
     # 2. Design-point performance, stations and flowpath.
     has_ab = ab_design or any(parse_power_setting(g.get("power_setting", ""))["afterburner_on"]
@@ -568,7 +600,7 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
     sls = resolve_condition(0.0, 0.0, None)
     k_sls = _fan_face_factor(sls, a["pi_d_max"])
     sls_airflow = corrected * k_sls
-    sls_out = cycle(sls, Tt4, Tt7, pc, pf, has_ab, a)
+    sls_out = cycle(sls, Tt4, Tt7, pc, pf, has_ab, a, sls_airflow if a.get("power_extraction_hp") else None)
     sls_thrust = sls_out.F_over_m0 * sls_airflow
     mm = max_mach if max_mach is not None else max(
         [cond["M0"]] + [g["mach"] for g in (guarantee_points or [])])
@@ -613,7 +645,7 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
         "weight": {"engine_weight_lb": weight["weight_lb"],
                    "statistical_length_ft": weight["length_ft"],
                    "statistical_diameter_ft": weight["diameter_ft"],
-                   "max_mach_used": mm, "afterburning": has_ab},
+                   "max_mach_used": mm, "afterburning": has_ab, "warning": weight["warning"]},
         "requirements": req,
         "meets_all_requirements": (not violations) if (req or max_airflow or max_fan_diameter_ft) else None,
         "violations": violations,

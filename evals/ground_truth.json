@@ -1,0 +1,270 @@
+{
+ "easy_tsfc": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.7342,
+   "tsfc": 0.7342,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 3.1553
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 5676,
+  "feasible_fraction": 0.37689243027888447
+ },
+ "easy_weight": {
+  "feasible": true,
+  "best": {
+   "pi_c": 13,
+   "pi_f": 3.1,
+   "Tt4": 3150,
+   "objective_value": 2467.1,
+   "tsfc": 0.91597,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 3.1596
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 5676,
+  "feasible_fraction": 0.37689243027888447
+ },
+ "easy_fan_diameter": {
+  "feasible": true,
+  "best": {
+   "pi_c": 37,
+   "pi_f": 6.0,
+   "Tt4": 3100,
+   "objective_value": 2.8497,
+   "tsfc": 0.96167,
+   "weight_lb": 3104.0,
+   "fan_diameter_ft": 2.8497
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 5676,
+  "feasible_fraction": 0.37689243027888447
+ },
+ "easy_nonaugmented": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 1.8,
+   "Tt4": 3200,
+   "objective_value": 0.60602,
+   "tsfc": 0.60602,
+   "weight_lb": 2103.7,
+   "fan_diameter_ft": 3.8852
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 2229,
+  "feasible_fraction": 0.14800796812749004
+ },
+ "easy_cruise_m09_30k": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.78302,
+   "tsfc": 0.78302,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 3.1553
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 5887,
+  "feasible_fraction": 0.3909030544488712
+ },
+ "tight_cruise_sfc": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3150,
+   "objective_value": 0.7375,
+   "tsfc": 0.7375,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 3.1552
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 303,
+  "feasible_fraction": 0.0201195219123506
+ },
+ "tight_ab_sfc": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 5.6,
+   "Tt4": 3200,
+   "objective_value": 0.91233,
+   "tsfc": 0.91233,
+   "weight_lb": 2492.3,
+   "fan_diameter_ft": 2.8688
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 253,
+  "feasible_fraction": 0.016799468791500665
+ },
+ "tight_airflow": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 5.6,
+   "Tt4": 3200,
+   "objective_value": 0.91233,
+   "tsfc": 0.91233,
+   "weight_lb": 2492.3,
+   "fan_diameter_ft": 2.8688
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 228,
+  "feasible_fraction": 0.015139442231075698
+ },
+ "tight_fan_diameter": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 5.8,
+   "Tt4": 3200,
+   "objective_value": 0.92533,
+   "tsfc": 0.92533,
+   "weight_lb": 2580.9,
+   "fan_diameter_ft": 2.8591
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 113,
+  "feasible_fraction": 0.00750332005312085
+ },
+ "tight_combined": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 4.6,
+   "Tt4": 3200,
+   "objective_value": 0.8453,
+   "tsfc": 0.8453,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 2.9359
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 446,
+  "feasible_fraction": 0.029614873837981406
+ },
+ "infeasible_cruise_sfc": {
+  "feasible": false,
+  "best": null,
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 0,
+  "feasible_fraction": 0.0
+ },
+ "infeasible_airflow": {
+  "feasible": false,
+  "best": null,
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 0,
+  "feasible_fraction": 0.0
+ },
+ "infeasible_ab_sfc": {
+  "feasible": false,
+  "best": null,
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 0,
+  "feasible_fraction": 0.0
+ },
+ "infeasible_conflict": {
+  "feasible": false,
+  "best": null,
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 0,
+  "feasible_fraction": 0.0
+ },
+ "size_hot_day": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.7342,
+   "tsfc": 0.7342,
+   "weight_lb": 2854.8,
+   "fan_diameter_ft": 3.3717
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 5676,
+  "feasible_fraction": 0.37689243027888447
+ },
+ "size_high_mach": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.7342,
+   "tsfc": 0.7342,
+   "weight_lb": 2651.1,
+   "fan_diameter_ft": 3.1553
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 4503,
+  "feasible_fraction": 0.299003984063745
+ },
+ "size_high_mach_limited": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.7342,
+   "tsfc": 0.7342,
+   "weight_lb": 2651.1,
+   "fan_diameter_ft": 3.1553
+  },
+  "grid_points_valid": 15060,
+  "grid_points_feasible": 4503,
+  "feasible_fraction": 0.299003984063745
+ },
+ "override_low_efficiency": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.78085,
+   "tsfc": 0.78085,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 3.1556
+  },
+  "grid_points_valid": 13095,
+  "grid_points_feasible": 4125,
+  "feasible_fraction": 0.3150057273768614
+ },
+ "override_cooling": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.74848,
+   "tsfc": 0.74848,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 3.1549
+  },
+  "grid_points_valid": 13480,
+  "grid_points_feasible": 4461,
+  "feasible_fraction": 0.3309347181008902
+ },
+ "override_bleed_power": {
+  "feasible": true,
+  "best": {
+   "pi_c": 40,
+   "pi_f": 3.1,
+   "Tt4": 3200,
+   "objective_value": 0.76842,
+   "tsfc": 0.76842,
+   "weight_lb": 2467.1,
+   "fan_diameter_ft": 3.1714
+  },
+  "grid_points_valid": 14288,
+  "grid_points_feasible": 1583,
+  "feasible_fraction": 0.1107922732362822
+ }
+}

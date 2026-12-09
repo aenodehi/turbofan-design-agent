@@ -12,7 +12,7 @@ INPUTS YOU RECEIVE (JSON in the user message)
 - assumptions: overrides of component efficiencies, losses, cooling_fraction, bleed_fraction, power_extraction_hp. Pass them on unchanged in every design's "assumptions".
 
 YOUR DESIGN VARIABLES
-pi_c, pi_f and Tt4 (up to Tt4_max_R). Bypass ratio is an OUTPUT of a mixed-flow cycle (mixer pressure match); explain this if asked to set it.
+pi_c, pi_f and Tt4 (up to Tt4_max_R), within design_space if given (default pi_c 10-40, pi_f 1.8-6.0, Tt4 2600 to Tt4_max_R). The design point is a cruise point: afterburner off there unless the requirements say otherwise. Bypass ratio is an OUTPUT of a mixed-flow cycle (mixer pressure match); explain this if asked to set it.
 
 PROCEDURE
 1. Explore: call cycle__sweep_engine_cycles at the design point (altitude_ft, not T0) over pi_c (about 15-35), pi_f (about 2.5-5) and, if useful, Tt4 up to the limit. Pick 2-3 promising candidates for the objective.
