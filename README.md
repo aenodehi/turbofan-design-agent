@@ -6,6 +6,15 @@ thermodynamic cycle analysis, one for mechanical and materials feasibility —
 are coordinated by an orchestrating MCP client that walks a designer through
 the sizing process and stops for human approval before finalising anything.
 
+The current version is a **requirements-driven design agent with a web app**.
+You state requirements — flight condition, thrust, a guarantee table, size and
+temperature limits, an objective — and the agent chooses the design (π_c, π_f,
+Tt4), checks it against every requirement at that point's own flight
+condition, redesigns until the requirements are met or shown to be
+unreachable, sizes the engine, and stops for your approval. A browser UI shows
+the result: performance, compliance, feasibility, sensitivity, the iteration
+log, station data and a flowpath drawn to scale.
+
 The engineering is real: the cycle analysis implements a published textbook
 method equation-by-equation, is unit-tested against the source's worked
 examples, and every design limit used for feasibility checks is transcribed
@@ -28,6 +37,24 @@ deliberately honest about the fidelity of its own answers.
 ---
 
 ## Architecture
+
+```
+  Browser UI ──HTTPS──▶ nginx ──▶ web_app (Rust / Axum, MCP client)
+  requirements form,                 │  agent loop on AWS Bedrock
+  guarantee table,                   │  goal-driven prompt, approval checkpoint,
+  chat, dashboard                    │  step and token limits, SQLite run history,
+                                     │  optional Opik tracing
+                     ┌───────────────┴────────────────┐
+                     ▼                                ▼
+          Engine_Sizing_Agent (:9001)       Engine_Analysis_Agent (:9002)
+          cycle, sweep, evaluate_design,    compressor, material and
+          requirements, flowpath, weight,   wheel-speed checks
+          sensitivity, atmosphere
+```
+
+`docs/ProjectDiagram-agentic.drawio` has the full diagram. The original
+command-line orchestrator on Gemini is still in `Engine_Orchestrator/` and
+works with the same servers:
 
 ```
                     ┌─────────────────────────┐
@@ -149,6 +176,31 @@ Then type `/workflow` to start a guided design session.
 
 Neither server needs API keys, so no `env` block is required.
 
+### Web app (requirements-driven agent)
+
+`web_app/` holds the Rust API (`api/`) and its prompts (`prompts/`). It needs
+Rust 1.80+, AWS credentials with Bedrock access (an EC2 instance role works),
+and the two MCP servers running.
+
+```bash
+cd web_app/api && cargo build --release
+MCP_SERVERS="cycle=http://127.0.0.1:9001/mcp,analysis=http://127.0.0.1:9002/mcp" \
+PROMPT_DIR=../prompts STATIC_DIR=static DB_PATH=./turbofan.db AWS_REGION=us-east-1 \
+./target/release/turbofan-api            # serves the UI and API on :8080
+```
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `BEDROCK_MODEL` | `us.anthropic.claude-sonnet-4-6` | Any Bedrock model with tool use in the Converse API (e.g. `deepseek.v3.2`) |
+| `MAX_STEPS` | 40 | Model calls per run |
+| `MAX_RUN_INPUT_TOKENS` | 800000 | Token budget per run |
+| `MODEL_RESULT_CHARS` | 16000 | Tool-result length sent to the model (the UI gets the full result) |
+| `OPIK_API_KEY`, `OPIK_WORKSPACE`, `OPIK_PROJECT_NAME` | unset | Optional tracing to Opik |
+
+In production it runs under Docker Compose behind nginx (HTTPS and basic
+auth); the compose and nginx files live on the deployment host and are not in
+this repository yet.
+
 ---
 
 ## Required features
@@ -175,7 +227,25 @@ Neither server needs API keys, so no `env` block is required.
   ratio, returning a candidate set. Physically infeasible grid points are
   omitted rather than reported with invented values.
 - `compare_to_reference_engine` — compares computed performance against
-  performance-guarantee targets. Returns deviations only, never a verdict.
+  performance-guarantee targets at the design condition only (kept for the
+  command-line orchestrator; superseded by `evaluate_requirements`).
+- `evaluate_design` — one call that evaluates a candidate completely:
+  design-point performance, engine size, station data, mass flows, flowpath,
+  weight, every requirement and size limit, and a list of violations.
+- `evaluate_requirements` — checks every guarantee point at its own Mach,
+  altitude and hot/cold day. Sizes the engine to the most demanding full-power
+  point and throttles partial-power points to their required thrust.
+- `size_flowpath` — flow areas, diameters, stage counts, component lengths,
+  total length and CG.
+- `estimate_weight` — statistical weight, length and diameter (Raymer).
+- `run_sensitivity` — change in TSFC, airflow, fan diameter and weight when one
+  assumption changes.
+- `standard_atmosphere` — T, P and speed of sound from altitude, with a
+  temperature offset for hot days.
+
+The cycle also models customer bleed, turbine cooling air and shaft power
+extraction as mass and energy balances; with all three at zero it reproduces
+the validated Sec. 7-6 equations exactly.
 
 **Engine_Analysis_Agent**
 
@@ -225,7 +295,31 @@ arguments and results. Tracing degrades gracefully: if `OPIK_API_KEY` is
 absent or Opik is unreachable, the orchestrator logs a warning and runs
 normally. Observability should never be the reason a design session fails.
 
-### 5. Evaluation layer
+### 5. Requirements-driven agent loop
+
+The web app's agent (`web_app/api/src/main.rs`) receives the requirements as
+JSON, explores with a sweep, evaluates candidates with `evaluate_design`,
+redesigns on violations, runs feasibility checks and sensitivity, and ends
+with a built-in `app__request_approval` tool that stops the run for the human.
+A second built-in tool, `app__update_requirements`, lets the user change
+requirements from chat ("raise SL hot thrust to 52,000 lbf"), and the form
+updates to match. Runs are saved with their requirements and full trace.
+
+### 6. Design-quality evaluation
+
+`evals/` tests the agent as a designer. Each of 20 cases (easy, tight,
+infeasible, size-driven, assumption overrides) has a brute-force ground truth
+over π_c × π_f × Tt4. The harness re-evaluates the design the agent proposes
+with the physics code — not the agent's own claim — and scores feasibility,
+regret against the optimum, infeasible-case detection, overclaims, whether
+every reported number appears in a tool result, behaviour, cost and
+consistency. See [evals/README.md](evals/README.md).
+
+```bash
+python3 evals/run_evals.py --category easy --label sonnet46
+```
+
+### 7. Behavioural evaluation (command-line orchestrator)
 
 24 cases across 6 categories, run by `src/evals/run_evals.py`:
 
@@ -283,8 +377,11 @@ cost of tripling the transport surface area.
 ### Single-spool, constant specific heats
 
 The reference engine class is a two-spool, cooled, bleed-and-power-extracting
-design. This model is single-spool, uncooled, constant-cp. That gap is
-deliberate and is stated in every result the tools return.
+design. This model is single-spool and constant-cp. Bleed, cooling air and
+power extraction were later added as simple mass and energy balances (cooling
+air bypasses the burner and re-mixes at the turbine rotor inlet), defaulting to
+zero. The remaining gap is deliberate and is stated in every result the tools
+return.
 
 Higher fidelity was attempted. Mattingly, Heiser & Pratt's *Aircraft Engine
 Design* Appendix H gives a complete two-spool method with bleed, cooling and
@@ -329,13 +426,19 @@ need testing.
 
 ```bash
 cd Engine_Sizing_Agent
-uv run pytest tests/ -v      # 14 tests
+uv run pytest tests/ -v      # 27 tests
 ```
 
 The cycle module is tested three ways: physical invariants (efficiencies in
 (0,1), subsonic mixer Mach numbers, fuel/air ratio below stoichiometric),
 reference ranges from the source's plotted results, and trend checks from its
-stated parametric conclusions.
+stated parametric conclusions. The design-level tests check the standard
+atmosphere, that zero bleed/cooling/power reproduces the validated cycle
+exactly, station consistency (Pt5 = Pt13), that sizing meets the sizing point
+exactly, throttling of partial-power points, flowpath scaling and the weight
+correlation.
+
+The eval harness has its own scorer tests: `python3 -m pytest -q evals`.
 
 Three tests are regression guards for bugs found during development, each
 naming the bug it guards against — two unit-conversion errors (Btu→ft·lbf, and
@@ -363,9 +466,16 @@ Reported honestly rather than as a green dashboard:
 
 ## Limitations
 
-- **Conceptual fidelity only.** Single-spool, constant specific heats, no
-  bleed, no turbine cooling, no power extraction. Results are preliminary
+- **Conceptual fidelity only.** Single-spool, constant specific heats; bleed,
+  cooling and power extraction are simple balances. Results are preliminary
   estimates requiring expert validation, not certified engineering data.
+- **Requirement points are evaluated on-design**, each at its own condition
+  with the design π_c and π_f held fixed. This is not off-design matching
+  (Mattingly Ch. 8): margins far from the design point are indicative, and
+  high-Mach points can come out non-physical when π_c is high.
+- **Lengths and weight are estimates.** Faces are sized from Table 9-6
+  corrected flow per area; lengths use rules of thumb (about ±20%); weight uses
+  Raymer's statistics (about ±15%), held inside their bypass-ratio range.
 - **Comparisons against real engine guarantees will show large positive
   margins**, largely because the omitted losses are real. This is expected and
   does not indicate design superiority.
@@ -373,20 +483,18 @@ Reported honestly rather than as a green dashboard:
   published creep-strength curves. The source itself notes that properties of
   materials used in critical engine components are largely corporate secrets
   and published data is limited.
-- **Thrust comparisons require an airflow input.** Cycle analysis yields
-  *specific* thrust; converting to net thrust needs a mass flow, which is a
-  sizing decision outside this scope. The tool declines to compute a margin
-  rather than assuming one.
-- **Free-tier LLM quota is a practical constraint.** A full workflow run is
-  10–20 model calls; the free tier permits 5/minute and 20/day.
+- **Model cost.** A web-app design run is 10–25 model calls; see the eval
+  report for measured tokens and cost per model. The command-line
+  orchestrator's Gemini free tier permits 5 calls/minute and 20/day.
 
 ## Future work
 
 - Two-spool cycle analysis with variable specific heats (Appendix H), given a
   verifiable gas-property implementation
-- Engine sizing (`size_engine`) to close the specific-thrust → net-thrust gap
-- Off-design multi-point matching, so a single engine can be evaluated against
-  every row of a performance guarantee table at once
+- Off-design multi-point matching (Mattingly Ch. 8), replacing the on-design
+  approximation at each requirement point
+- Component weights (WATE-type) in place of whole-engine statistics
+- Separate-flow engine type
 - A composed MCP server exposing both agents through one endpoint
 
 ---
@@ -399,6 +507,11 @@ Reported honestly rather than as a green dashboard:
 - Mattingly, J.D., Heiser, W.H., and Pratt, D.T., *Aircraft Engine Design*,
   AIAA Education Series. Design-process structure and the higher-fidelity
   two-spool method noted under future work.
+- Raymer, D.P., *Aircraft Design: A Conceptual Approach*, Ch. 10. Statistical
+  engine weight and size.
+- Nordqvist, M. et al., *Conceptual Design of a Turbofan Engine for a
+  Supersonic Business Jet*, ISABE-2017-22635. Mixer length-to-diameter ratio.
+- U.S. Standard Atmosphere, 1976.
 
 ## License
 
