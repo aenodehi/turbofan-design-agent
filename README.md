@@ -195,8 +195,6 @@ PROMPT_DIR=../prompts STATIC_DIR=static DB_PATH=./turbofan.db AWS_REGION=us-east
 | `MAX_STEPS` | 40 | Model calls per run |
 | `MAX_RUN_INPUT_TOKENS` | 800000 | Token budget per run |
 | `MODEL_RESULT_CHARS` | 16000 | Tool-result length sent to the model (the UI gets the full result) |
-| `PROMPT_CACHE` | `auto` | Bedrock prompt caching (on for Claude and Nova models): repeated input billed at about 10% |
-| `COMPACT_TOOL_RESULTS` | `on` | Send the model a compact `evaluate_design` result (no station table or layout; about half the size) |
 | `OPIK_API_KEY`, `OPIK_WORKSPACE`, `OPIK_PROJECT_NAME` | unset | Optional tracing to Opik |
 
 In production it runs under Docker Compose behind nginx (HTTPS and basic

@@ -2,7 +2,7 @@ mod mcp;
 mod opik;
 
 use aws_sdk_bedrockruntime::types::{
-    CachePointBlock, CachePointType, ContentBlock, ConversationRole, ConverseOutput, InferenceConfiguration, Message, StopReason,
+    ContentBlock, ConversationRole, ConverseOutput, InferenceConfiguration, Message, StopReason,
     SystemContentBlock, Tool, ToolConfiguration, ToolInputSchema, ToolResultBlock,
     ToolResultContentBlock, ToolResultStatus, ToolSpecification,
 };
@@ -43,8 +43,6 @@ struct AppState {
     max_steps: usize,
     max_input_tokens: i64,
     model_result_chars: usize,
-    prompt_cache: bool,
-    compact_results: bool,
 }
 
 #[derive(Deserialize)]
@@ -57,41 +55,6 @@ struct RunReq {
     session: String,
     #[serde(default)]
     requirements: Option<Value>,
-}
-
-fn cache_point() -> Option<CachePointBlock> {
-    CachePointBlock::builder().r#type(CachePointType::Default).build().ok()
-}
-
-/// What the model sees of a tool result. The UI and the trace keep the full
-/// result; the model gets evaluate_design without the station table, the
-/// flowpath layout, per-point flight conditions and long notes, which it does
-/// not need to reason or report (about 60% fewer tokens per evaluation).
-fn compact_for_model(tool: &str, text: &str) -> String {
-    if !tool.ends_with("evaluate_design") {
-        return text.to_string();
-    }
-    let Ok(mut v) = serde_json::from_str::<Value>(text) else { return text.to_string() };
-    if let Some(o) = v.as_object_mut() {
-        o.remove("stations");
-        o.remove("method_note");
-        if let Some(fp) = o.get_mut("flowpath").and_then(|x| x.as_object_mut()) {
-            fp.remove("layout");
-            fp.remove("areas_ft2");
-        }
-        if let Some(c) = o.get_mut("conservation").and_then(|x| x.as_object_mut()) {
-            c.remove("checks");
-        }
-        if let Some(pts) = o.get_mut("requirements").and_then(|r| r.get_mut("points")).and_then(|p| p.as_array_mut()) {
-            for p in pts.iter_mut().filter_map(|p| p.as_object_mut()) {
-                p.remove("condition");
-                p.remove("realism");
-                p.remove("specific_thrust");
-            }
-        }
-        o.insert("note".into(), json!("Compact view for the agent; the UI shows the full result (stations, layout)."));
-    }
-    v.to_string()
 }
 
 /// Tools the API implements itself (not MCP): editing the requirements and
@@ -235,11 +198,6 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
     for s in specs {
         tc = tc.tools(Tool::ToolSpec(s));
     }
-    if st.prompt_cache {
-        if let Some(cp) = cache_point() {
-            tc = tc.tools(Tool::CachePoint(cp));
-        }
-    }
     let cfg = tc.build().map_err(|e| e.to_string())?;
     if !reqs.is_null() {
         let _ = tx.send(json!({"type":"requirements","data":reqs})).await;
@@ -259,9 +217,6 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
     let run_start = opik::now();
     let mut spans: Vec<Value> = vec![];
     let mut input_tokens: i64 = 0;
-    let mut cache_read: i64 = 0;
-    let mut cache_write: i64 = 0;
-    let mut output_tokens: i64 = 0;
     let mut stopped = false;
 
     for _ in 0..st.max_steps {
@@ -271,24 +226,12 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
             break;
         }
         let t0 = opik::now();
-        // With caching: cache the system prompt and tools, and mark the end of
-        // the conversation so the next call reads everything before it from
-        // the cache (billed at about a tenth of the input price).
-        let mut send_msgs = msgs.clone();
-        let mut req = st.bedrock.converse().model_id(&st.model).system(SystemContentBlock::Text(system.clone()));
-        if st.prompt_cache {
-            if let Some(cp) = cache_point() {
-                req = req.system(SystemContentBlock::CachePoint(cp.clone()));
-                if let Some(last) = send_msgs.pop() {
-                    let mut content = last.content().to_vec();
-                    content.push(ContentBlock::CachePoint(cp));
-                    let rebuilt = Message::builder().role(last.role().clone()).set_content(Some(content)).build();
-                    send_msgs.push(rebuilt.unwrap_or(last));
-                }
-            }
-        }
-        let resp = req
-            .set_messages(Some(send_msgs))
+        let resp = st
+            .bedrock
+            .converse()
+            .model_id(&st.model)
+            .system(SystemContentBlock::Text(system.clone()))
+            .set_messages(Some(msgs.clone()))
             .tool_config(cfg.clone())
             .inference_config(InferenceConfiguration::builder().max_tokens(4096).temperature(0.0).build())
             .send()
@@ -300,17 +243,8 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
             _ => return Err("empty model response".into()),
         };
         if let Some(u) = resp.usage() {
-            let r = u.cache_read_input_tokens().unwrap_or(0) as i64;
-            let w = u.cache_write_input_tokens().unwrap_or(0) as i64;
-            // budget counts every input token, cached or not
-            input_tokens += u.input_tokens() as i64 + r + w;
-            cache_read += r;
-            cache_write += w;
-            output_tokens += u.output_tokens() as i64;
-            let _ = tx
-                .send(json!({"type":"usage","input_tokens":input_tokens,"uncached_input_tokens":input_tokens - cache_read - cache_write,
-                             "cache_read_tokens":cache_read,"cache_write_tokens":cache_write,"output_tokens":output_tokens}))
-                .await;
+            input_tokens += u.input_tokens() as i64;
+            let _ = tx.send(json!({"type":"usage","input_tokens":input_tokens,"output_tokens":u.output_tokens()})).await;
         }
         if st.opik.is_some() {
             let usage = resp.usage().map(|u| (u.input_tokens(), u.output_tokens()));
@@ -377,7 +311,6 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
                 let ev = json!({"type":"tool_result","name":tu.name(),"ok":ok,"preview":preview,"args":args,"data":data});
                 trace.push(ev.clone());
                 let _ = tx.send(ev).await;
-                let text = if st.compact_results && ok { compact_for_model(tu.name(), &text) } else { text };
                 let for_model: String = if text.chars().count() > st.model_result_chars {
                     let cut: String = text.chars().take(st.model_result_chars).collect();
                     format!("{cut}\n[truncated: {} more characters not shown]", text.chars().count() - st.model_result_chars)
@@ -574,16 +507,6 @@ async fn main() {
         max_steps: env("MAX_STEPS", "40").parse().unwrap_or(40),
         max_input_tokens: env("MAX_RUN_INPUT_TOKENS", "800000").parse().unwrap_or(800_000),
         model_result_chars: env("MODEL_RESULT_CHARS", "16000").parse().unwrap_or(16_000),
-        // Bedrock prompt caching: only Anthropic Claude and Amazon Nova models support it.
-        prompt_cache: match env("PROMPT_CACHE", "auto").as_str() {
-            "on" | "true" | "1" => true,
-            "off" | "false" | "0" => false,
-            _ => {
-                let m = env("BEDROCK_MODEL", "us.anthropic.claude-sonnet-4-6");
-                m.contains("anthropic") || m.contains("nova")
-            }
-        },
-        compact_results: env("COMPACT_TOOL_RESULTS", "on") != "off",
     });
 
     let app = Router::new()
