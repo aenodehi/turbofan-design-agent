@@ -125,10 +125,17 @@ class UncertaintyRequest(BaseModel):
     fixed_size: bool = Field(False, description="Hold the nominal engine size instead of re-sizing each sample (an engine already built)")
 
 
+class MapDesignPoint(DesignPoint):
+    """Design point for the map: pi_c and pi_f are swept, so optional here."""
+
+    pi_c: Optional[float] = Field(None, gt=1, description="Ignored (swept)")
+    pi_f: Optional[float] = Field(None, gt=1, description="Ignored (swept)")
+
+
 class ConstraintMapRequest(BaseModel):
     """Constraint carpet plot over pi_c x pi_f (and optionally Tt4)."""
 
-    design: DesignPoint = Field(..., description="Design point; its pi_c and pi_f are ignored (swept)")
+    design: MapDesignPoint = Field(..., description="Design point (M0, altitude_ft, Tt4, Tt7, assumptions); pi_c and pi_f are not needed")
     pi_c_range: List[float] = Field(..., min_length=2, max_length=2, description="[min, max] compressor pressure ratio")
     pi_f_range: List[float] = Field(..., min_length=2, max_length=2, description="[min, max] fan pressure ratio")
     n_pi_c: int = Field(7, ge=1, le=25)
