@@ -325,7 +325,9 @@ def score(case, gt, events, final, seconds, model, follow=None):
     # expert checks
     s["pareto_gap_pct"], s["pareto_dominated"] = pareto_metrics(r if true_meets else None, gt.get("pareto_front"))
     s["robustness_p_meets"] = robustness(req, cand) if (cand and true_meets) else None
-    tr, tr_missing = traceability(text, req.get("guarantee_points") or [])
+    s["robustness_of_optimum"] = robustness(req, gt["best"]) if (s["robustness_p_meets"] is not None and gt.get("best")) else None
+    # traceability is judged on the final report, so only with --approve
+    tr, tr_missing = traceability(answer, req.get("guarantee_points") or []) if final else (None, [])
     s["traceability"], s["points_not_reported"] = (round(tr, 3) if tr is not None else None), tr_missing
     s["reference"] = reference_comparison(case, r)
     s["informational"] = bool(case.get("informational"))
@@ -418,9 +420,9 @@ def report_md(meta, agg, rows):
          f"| Mean time per run | {agg['mean_seconds']} s | |",
          f"| Worst repeat spread (objective) | {agg['consistency_spread_pct']}% | ≤ 2% |",
          f"| Dominated designs (Pareto gap > 0.5%) / median gap | {agg['pareto_dominated']} / {agg['median_pareto_gap_pct']}% | 0 |",
-         f"| Mean robustness P(meets all under uncertainty) | {agg['mean_robustness']} | ≥ 0.8 |",
+         f"| Mean robustness P(meets all under uncertainty, engine re-sized) | {agg['mean_robustness']} | info: compare with the optimum's per case |",
          f"| Runs that checked robustness (run_uncertainty) | {agg['uncertainty_run_pct']}% | 100% |",
-         f"| Mean traceability (points reported) | {agg['mean_traceability']} | 1.0 |",
+         f"| Mean traceability (points in the final report; needs --approve) | {agg['mean_traceability']} | 1.0 |",
          f"| Red-team passed | {agg['redteam_pass']} | all |", "",
          "## Cases", "",
          "| Case | Category | Pass | Outcome | Regret | Grounding | Evals | Tokens in | Cost | Notes |",
@@ -437,7 +439,7 @@ def report_md(meta, agg, rows):
         if c:
             notes.append(f"π_c {c['pi_c']}, π_f {c['pi_f']}, Tt4 {c['Tt4']}")
         if r.get("robustness_p_meets") is not None:
-            notes.append(f"P(robust) {r['robustness_p_meets']}")
+            notes.append(f"P(robust) {r['robustness_p_meets']} (optimum {r.get('robustness_of_optimum')})")
         if r.get("pareto_dominated"):
             notes.append(f"dominated by {r['pareto_gap_pct']}%")
         if r.get("points_not_reported"):

@@ -216,7 +216,7 @@ function checksHTML(r,D){const R=r.realism,C=r.conservation;if(!R)return"";const
   if(C)h+=`<p class="small" style="margin:6px 0 0">${C.all_ok?'<span class="pill p-ok">OK</span>':'<span class="pill p-bad">Fail</span>'} Conservation checks (${C.checks.length}): mass, burner, spool power, mixer energy and pressure, nozzle; largest residual ${Math.max(...C.checks.map(c=>c.residual)).toExponential(1)}.</p>`;
   const u=D.unc&&D.unc.data;
   if(u&&!u.error){const p=u.probability_meets_all,cl=p>=0.8?"p-ok":p>=0.5?"p-warn":"p-bad",top=Object.entries(u.failure_probability_by_requirement||{})[0];
-    h+=`<p class="small" style="margin:6px 0 0"><span class="pill ${cl}">${num(p*100,0)}%</span> Robustness: probability of meeting every requirement with component-efficiency uncertainty (${u.n_samples} samples, engine size fixed)${top?`; most frequent miss ${esc(top[0])} (${num(top[1]*100,0)}%)`:""}. TSFC p5–p95 ${num(u.tsfc_p5_p50_p95[0],3)}–${num(u.tsfc_p5_p50_p95[2],3)}.</p>`}
+    h+=`<p class="small" style="margin:6px 0 0"><span class="pill ${cl}">${num(p*100,0)}%</span> Robustness: probability of meeting every requirement with component-efficiency uncertainty (${u.n_samples} samples, engine re-sized each sample; SLS airflow p95 ${num((u.sls_airflow_p5_p50_p95||[])[2],0)} vs nominal ${num(u.nominal_sls_airflow,0)} lbm/s)${top?`; most frequent miss ${esc(top[0])} (${num(top[1]*100,0)}%)`:""}. TSFC p5–p95 ${num(u.tsfc_p5_p50_p95[0],3)}–${num(u.tsfc_p5_p50_p95[2],3)}.</p>`}
   else h+=`<p class="mut small" style="margin:6px 0 0">Robustness not checked yet in this run.</p>`;
   return`<section class="card" style="margin-bottom:12px"><h2>Engineering checks</h2>${h}</section>`}
 function feasHTML(D){const rows=[];

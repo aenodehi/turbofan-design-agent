@@ -814,9 +814,16 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
 def uncertainty(design: dict, required_thrust_lbf: float | None, guarantee_points: list[dict] | None,
                 limits: dict | None = None, margins: dict | None = None, max_airflow: float | None = None,
                 max_fan_diameter_ft: float | None = None, max_mach: float | None = None,
-                n_samples: int = 200, ranges: dict | None = None, seed: int = 1) -> dict:
-    """Monte Carlo on component assumptions with the engine size held fixed:
-    how likely is this design to still meet every requirement?"""
+                n_samples: int = 200, ranges: dict | None = None, seed: int = 1,
+                fixed_size: bool = False) -> dict:
+    """Monte Carlo on component assumptions: how likely is this cycle
+    (pi_c, pi_f, Tt4) to still meet every requirement?
+
+    Default (conceptual design): the engine is re-sized in every sample, so
+    thrust is always met by a bigger engine and the question is whether SFC,
+    realism and size limits still hold, and how much the engine grows.
+    fixed_size=True holds the nominal size (an engine already built): with
+    no thrust margin at the sizing point it fails about half the time."""
     import random
     rng = random.Random(seed)
     nominal = evaluate_design(design, required_thrust_lbf, guarantee_points, "size", max_mach,
@@ -825,7 +832,7 @@ def uncertainty(design: dict, required_thrust_lbf: float | None, guarantee_point
     base = assumptions_with(design.get("assumptions"))
     rg = dict(DEFAULT_UNCERTAINTY)
     rg.update({k: tuple(v) for k, v in (ranges or {}).items()})
-    n_ok, fails, tsfc, weight, errors = 0, {}, [], [], 0
+    n_ok, fails, tsfc, weight, airflow, errors = 0, {}, [], [], [], 0
     for _ in range(n_samples):
         a = dict(base)
         for k, (lo, hi) in rg.items():
@@ -833,12 +840,14 @@ def uncertainty(design: dict, required_thrust_lbf: float | None, guarantee_point
         d = dict(design, assumptions={**(design.get("assumptions") or {}), **{k: a[k] for k in rg if k in base}})
         try:
             r = evaluate_design(d, required_thrust_lbf, guarantee_points, "size", max_mach, max_airflow,
-                                max_fan_diameter_ft, None, limits, margins, corrected_airflow=corrected)
+                                max_fan_diameter_ft, None, limits, margins,
+                                corrected_airflow=corrected if fixed_size else None)
         except (ValueError, ZeroDivisionError, TypeError):
             errors += 1
             fails["non-physical cycle"] = fails.get("non-physical cycle", 0) + 1
             continue
         tsfc.append(r["performance"]["tsfc"])
+        airflow.append(r["engine_size"]["sea_level_static_airflow_lbm_per_sec"])
         weight.append(r["weight"]["engine_weight_lb"])
         if r["meets_all_requirements"]:
             n_ok += 1
@@ -861,8 +870,14 @@ def uncertainty(design: dict, required_thrust_lbf: float | None, guarantee_point
         "tsfc_p5_p50_p95": [pct(tsfc, 0.05), pct(tsfc, 0.5), pct(tsfc, 0.95)],
         "weight_lb_p5_p50_p95": [pct(weight, 0.05), pct(weight, 0.5), pct(weight, 0.95)],
         "ranges_used": {k: list(v) for k, v in rg.items()},
-        "engine_size_held_at_corrected_airflow": corrected,
+        "sls_airflow_p5_p50_p95": [pct(airflow, 0.05), pct(airflow, 0.5), pct(airflow, 0.95)],
+        "nominal_sls_airflow": nominal["engine_size"]["sea_level_static_airflow_lbm_per_sec"],
+        "engine_size": "fixed at nominal" if fixed_size else "re-sized in every sample",
         "method_note": ("Uniform samples of component efficiencies and losses within the listed offsets "
-                        "(conceptual-design uncertainty, skewed toward lower performance); engine size held at "
-                        "the nominal sizing. A design that passes only at nominal values is fragile."),
+                        "(conceptual-design uncertainty, skewed toward lower performance). "
+                        + ("Engine size held at the nominal sizing, so thrust at the sizing point fails "
+                           "whenever performance drops unless a thrust margin was designed in."
+                           if fixed_size else
+                           "Engine re-sized each sample: shows whether SFC, limits and size limits hold and "
+                           "how much the engine grows. A design that passes only at nominal values is fragile.")),
     })

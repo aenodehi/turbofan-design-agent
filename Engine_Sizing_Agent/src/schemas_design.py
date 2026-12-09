@@ -109,7 +109,7 @@ class EvaluateDesignRequest(BaseModel):
 
 
 class UncertaintyRequest(BaseModel):
-    """Monte Carlo robustness of one candidate at fixed engine size."""
+    """Monte Carlo robustness of one candidate cycle."""
 
     design: DesignPoint
     required_thrust_lbf: Optional[float] = Field(None, gt=0)
@@ -122,3 +122,4 @@ class UncertaintyRequest(BaseModel):
     n_samples: int = Field(200, ge=20, le=2000)
     ranges: Optional[dict] = Field(None, description="Override offset ranges, e.g. {\"e_c\": [-0.03, 0.01]}. Keys: e_c, e_f, e_t, eta_b, eta_AB, pi_b, pi_d_max, pi_n")
     seed: int = 1
+    fixed_size: bool = Field(False, description="Hold the nominal engine size instead of re-sizing each sample (an engine already built)")
