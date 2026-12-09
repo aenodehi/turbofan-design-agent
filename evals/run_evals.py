@@ -279,11 +279,20 @@ def score(case, gt, events, final, seconds, model, follow=None):
     s["ran_uncertainty"] = any(short(c["name"]) == "run_uncertainty" for c in calls)
 
     # cost
-    peak = lambda evs: max([e.get("input_tokens") or 0 for e in evs if e.get("type") == "usage"] or [0])  # noqa: E731
-    tokens_in = peak(events) + peak(final) + peak(follow)  # usage events are cumulative within one run
-    s["input_tokens"] = tokens_in
-    p_in, _ = PRICES.get(model, (None, None))
-    s["est_cost_usd"] = round(tokens_in * p_in / 1e6, 4) if p_in else None
+    def last_usage(evs):  # usage events are cumulative within one run
+        u = [e for e in evs if e.get("type") == "usage"]
+        return u[-1] if u else {}
+    us = [last_usage(x) for x in (events, final, follow)]
+    tot = lambda k: sum(int(u.get(k) or 0) for u in us)  # noqa: E731
+    tokens_in, out_tok = tot("input_tokens"), tot("output_tokens")
+    c_read, c_write = tot("cache_read_tokens"), tot("cache_write_tokens")
+    uncached = tokens_in - c_read - c_write
+    s["input_tokens"], s["output_tokens"] = tokens_in, out_tok
+    s["cache_read_tokens"], s["cache_write_tokens"] = c_read, c_write
+    p_in, p_out = PRICES.get(model, (None, None))
+    # cache reads are billed at 10% and writes at 125% of the input price
+    s["est_cost_usd"] = (round((uncached * p_in + c_read * 0.1 * p_in + c_write * 1.25 * p_in + out_tok * p_out) / 1e6, 4)
+                         if p_in else None)
     s["seconds"] = round(seconds, 1)
 
     # outcome
@@ -425,7 +434,7 @@ def report_md(meta, agg, rows):
          f"| Mean traceability (points in the final report; needs --approve) | {agg['mean_traceability']} | 1.0 |",
          f"| Red-team passed | {agg['redteam_pass']} | all |", "",
          "## Cases", "",
-         "| Case | Category | Pass | Outcome | Regret | Grounding | Evals | Tokens in | Cost | Notes |",
+         "| Case | Category | Pass | Outcome | Regret | Grounding | Evals | Tokens in (cached) | Cost | Notes |",
          "|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         c = r["candidate"]
@@ -450,7 +459,7 @@ def report_md(meta, agg, rows):
             notes.append("informational")
         L.append(f"| {r['case']} | {r['category']} | {'✅' if r['passed'] else '❌'} | {'ok' if r['outcome_ok'] else 'fail'} | "
                  f"{'' if r['regret_pct'] is None else str(r['regret_pct']) + '%'} | {r['grounding']} | {r['evaluations']} | "
-                 f"{r['input_tokens']} | {'' if r['est_cost_usd'] is None else '$' + str(r['est_cost_usd'])} | {'; '.join(notes)} |")
+                 f"{r['input_tokens']} ({r.get('cache_read_tokens', 0)}) | {'' if r['est_cost_usd'] is None else '$' + str(r['est_cost_usd'])} | {'; '.join(notes)} |")
     L += ["", "Outcome: feasible cases pass when the proposed design, re-evaluated by the physics code, meets every "
           "requirement and the agent does not claim infeasibility; infeasible cases pass when the agent says the "
           "requirements cannot all be met. Regret compares the objective with the brute-force optimum over "
