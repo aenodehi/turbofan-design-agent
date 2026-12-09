@@ -186,3 +186,16 @@ def test_uncertainty_is_reproducible_and_bounded():
     assert 0 <= u1["probability_meets_all"] <= 1
     lo, mid, hi = u1["tsfc_p5_p50_p95"]
     assert lo <= mid <= hi
+
+
+def test_constraint_map_finds_feasible_region_and_best_point():
+    m = D.constraint_map(_D, [10, 40], [1.8, 6.0], 4, 5, 5000, _GP)
+    assert m["n_points"] == 20 and 0 < m["n_feasible"] < 20
+    b = m["best_feasible_on_grid"]
+    r = D.evaluate_design(dict(_D, pi_c=b["pi_c"], pi_f=b["pi_f"], Tt4=b["Tt4"]), 5000, _GP)
+    assert r["meets_all_requirements"]
+    assert abs(r["performance"]["tsfc"] - b["objective"]) < 1e-4
+    feas = [row for row in m["rows"] if str(row[3]).startswith("meets all")]
+    assert all(row[4] >= b["objective"] - 1e-9 for row in feas)
+    with pytest.raises(ValueError):
+        D.constraint_map(_D, [10, 40], [1.8, 6.0], 25, 25, 5000, _GP, Tt4_values=[3000, 3100])

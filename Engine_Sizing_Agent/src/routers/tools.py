@@ -6,7 +6,7 @@ from ..app.on_design_cycle import CycleInputs, run_on_design_cycle
 from ..app.sweep import compare_to_guarantees, sweep_cycles
 from ..schemas_design import (
     AtmosphereRequest,
-    EvaluateDesignRequest, UncertaintyRequest,
+    EvaluateDesignRequest, UncertaintyRequest, ConstraintMapRequest,
     FlowpathRequest,
     RequirementsRequest,
     SensitivityRequest,
@@ -278,6 +278,26 @@ def register_tools(mcp):
                            "Lower pi_f or pi_c, or raise Tt4."}
         r["rationale"] = request.rationale
         return r
+
+    @mcp.tool()
+    async def map_constraints(request: ConstraintMapRequest) -> dict:
+        """Constraint carpet plot: evaluates every requirement (guarantee
+        points, size limits, realism limits, margins) on a pi_c x pi_f grid
+        (optionally several Tt4), sizing the engine at each point. Returns,
+        per grid point, whether it meets everything or what it violates, the
+        objective value and bypass ratio, plus the best feasible grid point.
+        Use it first to see the feasible region, then refine the best point
+        with evaluate_design. Up to 400 points.
+        """
+        try:
+            return D.constraint_map(
+                request.design.model_dump(), request.pi_c_range, request.pi_f_range,
+                request.n_pi_c, request.n_pi_f, request.required_thrust_lbf,
+                [gp.model_dump() for gp in request.guarantee_points] if request.guarantee_points else None,
+                request.objective, request.Tt4_values, request.max_mach, request.max_airflow_lbm_per_sec,
+                request.max_fan_diameter_ft, request.limits, request.design_margins)
+        except ValueError as e:
+            return {"error": str(e)}
 
     @mcp.tool()
     async def run_uncertainty(request: UncertaintyRequest) -> dict:

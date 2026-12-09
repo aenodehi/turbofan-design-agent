@@ -123,3 +123,22 @@ class UncertaintyRequest(BaseModel):
     ranges: Optional[dict] = Field(None, description="Override offset ranges, e.g. {\"e_c\": [-0.03, 0.01]}. Keys: e_c, e_f, e_t, eta_b, eta_AB, pi_b, pi_d_max, pi_n")
     seed: int = 1
     fixed_size: bool = Field(False, description="Hold the nominal engine size instead of re-sizing each sample (an engine already built)")
+
+
+class ConstraintMapRequest(BaseModel):
+    """Constraint carpet plot over pi_c x pi_f (and optionally Tt4)."""
+
+    design: DesignPoint = Field(..., description="Design point; its pi_c and pi_f are ignored (swept)")
+    pi_c_range: List[float] = Field(..., min_length=2, max_length=2, description="[min, max] compressor pressure ratio")
+    pi_f_range: List[float] = Field(..., min_length=2, max_length=2, description="[min, max] fan pressure ratio")
+    n_pi_c: int = Field(7, ge=1, le=25)
+    n_pi_f: int = Field(9, ge=1, le=25)
+    Tt4_values: Optional[List[float]] = Field(None, description="Tt4 values to map; default the design Tt4")
+    objective: str = Field("minimum TSFC", description="minimum TSFC, minimum weight or minimum fan diameter")
+    required_thrust_lbf: Optional[float] = Field(None, gt=0)
+    guarantee_points: Optional[List[GuaranteePoint]] = None
+    max_mach: Optional[float] = Field(None, ge=0, le=4)
+    max_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0)
+    max_fan_diameter_ft: Optional[float] = Field(None, gt=0)
+    limits: Optional[dict] = None
+    design_margins: Optional[dict] = None

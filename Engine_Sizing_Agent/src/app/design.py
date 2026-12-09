@@ -881,3 +881,83 @@ def uncertainty(design: dict, required_thrust_lbf: float | None, guarantee_point
                            "Engine re-sized each sample: shows whether SFC, limits and size limits hold and "
                            "how much the engine grows. A design that passes only at nominal values is fragile.")),
     })
+
+
+def _objective(r: dict, objective: str) -> float:
+    o = (objective or "").lower()
+    if "weight" in o:
+        return r["weight"]["engine_weight_lb"]
+    if "diameter" in o:
+        return r["flowpath"]["diameters_ft"]["fan_tip"]
+    return r["performance"]["tsfc"]
+
+
+def _grid(lo: float, hi: float, n: int, nd: int) -> list[float]:
+    if n <= 1 or hi <= lo:
+        return [round(lo, nd)]
+    return sorted({round(lo + (hi - lo) * i / (n - 1), nd) for i in range(n)})
+
+
+def constraint_map(design: dict, pi_c_range: list[float], pi_f_range: list[float],
+                   n_pi_c: int, n_pi_f: int, required_thrust_lbf: float | None,
+                   guarantee_points: list[dict] | None, objective: str = "minimum TSFC",
+                   Tt4_values: list[float] | None = None, max_mach: float | None = None,
+                   max_airflow: float | None = None, max_fan_diameter_ft: float | None = None,
+                   limits: dict | None = None, margins: dict | None = None) -> dict:
+    """Constraint carpet plot: every requirement checked at every grid point.
+
+    The designer's standard picture: which (pi_c, pi_f, Tt4) combinations
+    meet everything, which requirement binds where, and the best feasible
+    point for the objective. Grid points are coarse; refine the best one
+    with evaluate_design."""
+    pcs = _grid(pi_c_range[0], pi_c_range[1], n_pi_c, 2)
+    pfs = _grid(pi_f_range[0], pi_f_range[1], n_pi_f, 3)
+    t4s = Tt4_values or [design["Tt4"]]
+    if len(pcs) * len(pfs) * len(t4s) > 400:
+        raise ValueError("at most 400 grid points; reduce n_pi_c, n_pi_f or Tt4_values")
+    rows, best = [], None
+    for t4 in t4s:
+        for pc in pcs:
+            for pf in pfs:
+                d = dict(design, pi_c=pc, pi_f=pf, Tt4=t4)
+                try:
+                    r = evaluate_design(d, required_thrust_lbf, guarantee_points, "size", max_mach,
+                                        max_airflow, max_fan_diameter_ft, None, limits, margins)
+                except (ValueError, ZeroDivisionError, TypeError):
+                    rows.append([t4, pc, pf, "non-physical", None, None])
+                    continue
+                obj = _objective(r, objective)
+                if r["meets_all_requirements"]:
+                    # tightest requirement: smallest margin among checked points
+                    m = []
+                    rq = r.get("requirements") or {}
+                    for p in rq.get("points", []):
+                        for key, lab in (("thrust_margin_pct", "thrust"), ("sfc_margin_pct", "SFC")):
+                            # the sizing point's thrust and throttled points' thrust are met by construction
+                            if key == "thrust_margin_pct" and (p["point_id"] == rq.get("sizing_point")
+                                                               or "Throttled" in (p.get("notes") or "")):
+                                continue
+                            if p.get(key) is not None:
+                                m.append((p[key], f"{p['point_id']} {lab}"))
+                    tight = min(m) if m else None
+                    status = "meets all" + (f"; tightest {tight[1]} {tight[0]:+.1f}%" if tight else "")
+                    if best is None or obj < best["objective"]:
+                        best = {"Tt4": t4, "pi_c": pc, "pi_f": pf, "objective": obj,
+                                "tightest": tight[1] if tight else None}
+                else:
+                    status = "; ".join(r["violations"][:2])
+                rows.append([t4, pc, pf, status, round(obj, 5), r["design"]["bypass_ratio"]])
+    n_ok = sum(1 for x in rows if str(x[3]).startswith("meets all"))
+    return rounded({
+        "objective": objective,
+        "columns": ["Tt4_R", "pi_c", "pi_f", "result", "objective_value", "bypass_ratio"],
+        "rows": rows,
+        "n_points": len(rows), "n_feasible": n_ok,
+        "best_feasible_on_grid": best,
+        "next_step": ("Refine around best_feasible_on_grid with evaluate_design: move toward the "
+                      "neighbouring infeasible point and bisect until the tightest requirement is "
+                      "just met. Each requirement usually depends mainly on one variable "
+                      "(afterburning SFC on pi_f, cruise TSFC on pi_c)." if best else
+                      "No grid point meets everything: widen the ranges, or report which requirement "
+                      "binds everywhere."),
+    })

@@ -235,6 +235,10 @@ this repository yet.
   temperature and pressure, fuel-air ratio, nozzle area ratio; checked only
   when the run sets limits), optional thrust/SFC design margins, seven conservation checks, and a list of
   violations.
+- `map_constraints` — constraint carpet plot: every requirement and limit
+  checked on a π_c × π_f grid (optionally several Tt4), with the engine
+  sized at each point; returns the feasible region, what binds where and
+  the best feasible grid point.
 - `run_uncertainty` — Monte Carlo over component efficiencies and losses with
   the engine size fixed: probability of still meeting every requirement, the
   requirement that fails most, TSFC and weight percentiles.
