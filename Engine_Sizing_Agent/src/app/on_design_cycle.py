@@ -50,6 +50,13 @@ class CycleInputs:
     # not something derived. Missed in the first draft of this module.
     afterburner_on: bool = False
     g_c: float = 32.174
+    # --- Secondary flows (all default to zero, which reproduces the
+    # validated Sec. 7-6 equations exactly) ---
+    bleed_fraction: float = 0.0  # customer bleed, fraction of core air, taken at station 3
+    cooling_fraction: float = 0.0  # turbine cooling air, fraction of core air,
+    # taken at station 3, bypasses the burner and re-mixes at turbine inlet (4.1)
+    power_extraction_hp: float = 0.0  # shaft power taken from the spool
+    airflow_lbm_per_sec: float | None = None  # needed only when power_extraction_hp > 0
 
 
 @dataclass
@@ -70,6 +77,17 @@ class CycleOutputs:
     tau_t: float
     M16: float
     M6A: float
+    # --- Extended outputs (station data, flows) ---
+    Tt4_1: float = 0.0  # turbine rotor inlet temperature after cooling air mixes in, deg R
+    pi_t: float = 0.0
+    tau_M: float = 0.0
+    pi_M: float = 0.0
+    M9: float = 0.0
+    V9_over_a0: float = 0.0
+    a0: float = 0.0  # ft/s
+    stations: dict = None  # {station: (Tt/T0, Pt/P0)}
+    flows: dict = None  # per unit total inlet airflow
+    exit_mass_ratio: float = 1.0
 
 
 _BTU_TO_FTLBF = 778.16  # verified against Example 7-6's own worked arithmetic:
@@ -124,20 +142,41 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
         inp.eta_b * inp.h_PR / (inp.cp_c * inp.T0) - tau_lambda
     )
 
+    beta, eps = inp.bleed_fraction, inp.cooling_fraction
+    if beta < 0 or eps < 0 or beta + eps >= 1:
+        raise ValueError("bleed and cooling fractions must be >= 0 and sum to < 1")
+    f_core = (1 - beta - eps) * f  # fuel per unit core air
+    m41 = 1 - beta + f_core  # gas through the turbine, per unit core air
+    Tt3 = inp.T0 * tau_r * tau_c
+    Tt4_1 = (
+        (1 - beta - eps + f_core) * inp.cp_t * inp.Tt4 + eps * inp.cp_c * Tt3
+    ) / (m41 * inp.cp_t)
+    tau_lambda_41 = inp.cp_t * Tt4_1 / (inp.cp_c * inp.T0)
+    if inp.power_extraction_hp > 0:
+        if not inp.airflow_lbm_per_sec:
+            raise ValueError("airflow_lbm_per_sec is required when power_extraction_hp > 0")
+        p_hat = (inp.power_extraction_hp * 550.0 / _BTU_TO_FTLBF) / (
+            inp.airflow_lbm_per_sec * inp.cp_c * inp.T0
+        )
+    else:
+        p_hat = 0.0
+
     tau_f = inp.pi_f ** ((inp.gamma_c - 1) / (inp.gamma_c * inp.e_f))
     eta_f = (inp.pi_f ** ((inp.gamma_c - 1) / inp.gamma_c) - 1) / (tau_f - 1)
 
     pressure_match_term = 1 - (inp.pi_f / (inp.pi_c * inp.pi_b)) ** (
         (inp.gamma_t - 1) * inp.e_t / inp.gamma_t
     )
+    # Spool power balance per unit core air (divided by cp_c*T0). With no
+    # bleed, cooling or power extraction this is exactly Eq. (7-95r):
+    # alpha = [eta_m(1+f)(tau_lambda/tau_r)(1-tau_t) - (tau_c-1)]/(tau_f-1),
+    # where 1 - tau_t comes from the station 6/16 pressure match.
+    tau_t = 1 - pressure_match_term
     alpha = (
-        inp.eta_m * (1 + f) * (tau_lambda / tau_r) * pressure_match_term
-        - (tau_c - 1)
-    ) / (tau_f - 1)
-
-    tau_t = 1 - (1 / (inp.eta_m * (1 + f))) * (tau_r / tau_lambda) * (
-        tau_c - 1 + alpha * (tau_f - 1)
-    )
+        inp.eta_m * m41 * tau_lambda_41 * pressure_match_term
+        - tau_r * (tau_c - 1)
+        - p_hat
+    ) / (tau_r * (tau_f - 1) + p_hat)
     pi_t = tau_t ** (inp.gamma_t / ((inp.gamma_t - 1) * inp.e_t))
     eta_t = (1 - tau_t) / (1 - tau_t ** (1 / inp.e_t))
 
@@ -160,7 +199,7 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
         )
     )
 
-    alpha_prime = alpha / (1 + f)
+    alpha_prime = alpha / m41
     cp_6A = (inp.cp_t + alpha_prime * inp.cp_c) / (1 + alpha_prime)
     R_6A = (R_t + alpha_prime * R_c) / (1 + alpha_prime)
     # BUG FIX: gamma_6A = cp/(cp - R) requires cp and R in the SAME units.
@@ -171,7 +210,7 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
     # for this one formula, matching R_6A's units.
     gamma_6A = (cp_6A * _BTU_TO_FTLBF) / (cp_6A * _BTU_TO_FTLBF - R_6A)
 
-    Tt16_over_Tt6 = (inp.T0 * tau_r * tau_f) / (inp.Tt4 * tau_t)
+    Tt16_over_Tt6 = (inp.T0 * tau_r * tau_f) / (Tt4_1 * tau_t)
     tau_M = (
         (inp.cp_t / cp_6A)
         * (1 + alpha_prime * (inp.cp_c / inp.cp_t) * Tt16_over_Tt6)
@@ -221,14 +260,14 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
         Pt9_over_P9 = Pt9_over_P9 * inp.pi_n
         cp9, R9, gamma9 = cp_6A, R_6A, gamma_6A
         f_AB = 0.0
-        T9_over_T0 = (inp.Tt4 * tau_t * tau_M / inp.T0) / (
+        T9_over_T0 = (Tt4_1 * tau_t * tau_M / inp.T0) / (
             Pt9_over_P9 ** ((gamma9 - 1) / gamma9)
         )
     else:
         Pt9_over_P9 = Pt9_over_P9 * inp.pi_AB * inp.pi_n
         cp9, R9, gamma9 = inp.cp_AB, R_AB, inp.gamma_AB
-        f_AB = (1 + f / (1 + alpha)) * (
-            tau_lambda_AB - (cp_6A / inp.cp_t) * tau_lambda * tau_t * tau_M
+        f_AB = ((m41 + alpha) / (1 + alpha)) * (
+            tau_lambda_AB - (cp_6A / inp.cp_t) * tau_lambda_41 * tau_t * tau_M
         ) / (inp.eta_AB * inp.h_PR / (inp.cp_c * inp.T0) - tau_lambda_AB)
         T9_over_T0 = (inp.Tt7 / inp.T0) / (
             Pt9_over_P9 ** ((gamma9 - 1) / gamma9)
@@ -236,12 +275,13 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
 
     M9 = sqrt(2 / (gamma9 - 1) * (Pt9_over_P9 ** ((gamma9 - 1) / gamma9) - 1))
     V9_over_a0 = M9 * sqrt((gamma9 * R9 * T9_over_T0) / (inp.gamma_c * R_c))
-    f_O = f / (1 + alpha) + f_AB
+    f_O = f_core / (1 + alpha) + f_AB
+    m_exit = (m41 + alpha) / (1 + alpha) + f_AB  # = 1 - bleed/(1+alpha) + f_O
 
     F_over_m0 = (a0 / gc) * (
-        (1 + f_O) * V9_over_a0
+        m_exit * V9_over_a0
         - inp.M0
-        + (1 + f_O) * (R9 / R_c) * (T9_over_T0 / V9_over_a0) * (1 - inp.P0_over_P9) / inp.gamma_c
+        + m_exit * (R9 / R_c) * (T9_over_T0 / V9_over_a0) * (1 - inp.P0_over_P9) / inp.gamma_c
     )
     # BUG FIX: S must be in (lbm/hr)/lbf, but f_O/(F/m0) alone gives
     # (lbm/sec)/lbf -- missing the 3600 sec->hr conversion. Confirmed
@@ -249,20 +289,53 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
     S = _SEC_TO_HR * f_O / F_over_m0
 
     eta_P = (2 * gc * V0 * F_over_m0) / (
-        a0**2 * ((1 + f_O) * V9_over_a0**2 - inp.M0**2)
+        a0**2 * (m_exit * V9_over_a0**2 - inp.M0**2)
     )
     # BUG FIX: h_PR must be converted Btu->ft*lbf here too (same 778.16
     # factor as R), confirmed against Example 7-6's own worked line:
     # "...2*32.174*0.02868*18400*778.16..." -- the *778.16 is explicit
     # in the book and was missing here, which produced eta_T > 1
     # (368.7, an impossible efficiency value) before this fix.
-    eta_T = (a0**2 * ((1 + f_O) * V9_over_a0**2 - inp.M0**2)) / (
+    eta_T = (a0**2 * (m_exit * V9_over_a0**2 - inp.M0**2)) / (
         2 * gc * f_O * inp.h_PR * _BTU_TO_FTLBF
     )
     eta_O = eta_P * eta_T
+
+    # ---- Station total temperatures and pressures, as ratios to T0 and P0 ----
+    tt5 = Tt4_1 / inp.T0 * tau_t
+    pt3 = pi_r * pi_d * inp.pi_c
+    pt5 = pt3 * inp.pi_b * pi_t
+    tt6A = tt5 * tau_M
+    pt6A = pt5 * pi_M
+    tt7 = inp.Tt7 / inp.T0 if inp.afterburner_on else tt6A
+    pt7 = pt6A * inp.pi_AB if inp.afterburner_on else pt6A
+    stations = {
+        "0": (tau_r, pi_r),
+        "2": (tau_r, pi_r * pi_d),
+        "13": (tau_r * tau_f, pi_r * pi_d * inp.pi_f),
+        "3": (tau_r * tau_c, pt3),
+        "4": (inp.Tt4 / inp.T0, pt3 * inp.pi_b),
+        "4.1": (Tt4_1 / inp.T0, pt3 * inp.pi_b),
+        "5": (tt5, pt5),
+        "6A": (tt6A, pt6A),
+        "7": (tt7, pt7),
+        "9": (tt7, pt7 * inp.pi_n),
+    }
+    flows = {
+        "core": 1 / (1 + alpha),
+        "bypass": alpha / (1 + alpha),
+        "fuel_main": f_core / (1 + alpha),
+        "fuel_afterburner": f_AB,
+        "bleed": beta / (1 + alpha),
+        "cooling": eps / (1 + alpha),
+        "exit": m_exit,
+    }
 
     return CycleOutputs(
         F_over_m0=F_over_m0, f=f, f_AB=f_AB, f_O=f_O, S=S, alpha=alpha,
         eta_T=eta_T, eta_P=eta_P, eta_O=eta_O, eta_c=eta_c, eta_t=eta_t,
         tau_c=tau_c, tau_f=tau_f, tau_t=tau_t, M16=M16, M6A=M6A,
+        Tt4_1=Tt4_1, pi_t=pi_t, tau_M=tau_M, pi_M=pi_M, M9=M9,
+        V9_over_a0=V9_over_a0, a0=a0, stations=stations, flows=flows,
+        exit_mass_ratio=m_exit,
     )

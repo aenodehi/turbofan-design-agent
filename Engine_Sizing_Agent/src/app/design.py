@@ -1,0 +1,624 @@
+"""Design-level calculations built on the on-design cycle.
+
+Everything a conceptual design needs beyond specific thrust and TSFC:
+absolute station data, mass flows, flow areas, a flowpath with
+dimensions, a weight estimate, requirement checks at each guarantee
+point, and sensitivity to the main assumptions.
+
+Every assumption carries its source. Values marked "rule of thumb" are
+engineering conventions, not results from a cited table, and are meant to
+be overridden when better data exists.
+"""
+
+import re
+from dataclasses import replace
+from math import ceil, exp, log, pi, sqrt
+
+from .atmosphere import standard_atmosphere
+from .on_design_cycle import CycleInputs, _mfp, _R_from_gamma_cp, run_on_design_cycle
+
+# ---------------------------------------------------------------------
+# Default assumptions: Mattingly, Elements of Gas Turbine Propulsion,
+# Example 7-10 (the values the validated cycle module is tested with).
+# ---------------------------------------------------------------------
+DEFAULT_ASSUMPTIONS = {
+    "gamma_c": 1.4, "cp_c": 0.240, "gamma_t": 1.3, "cp_t": 0.295,
+    "gamma_AB": 1.3, "cp_AB": 0.295, "h_PR": 18400.0,
+    "pi_d_max": 0.98, "pi_b": 0.96, "pi_AB": 0.94, "pi_M_max": 0.98, "pi_n": 0.98,
+    "e_c": 0.90, "e_f": 0.89, "e_t": 0.91,
+    "eta_b": 0.99, "eta_AB": 0.95, "eta_m": 0.99,
+    "P0_over_P9": 1.0, "M6": 0.4,
+    "bleed_fraction": 0.0, "cooling_fraction": 0.0, "power_extraction_hp": 0.0,
+}
+ASSUMPTION_SOURCE = (
+    "Mattingly, Elements of Gas Turbine Propulsion, Example 7-10 defaults; "
+    "bleed, cooling and power extraction default to zero unless set."
+)
+
+# Sizing assumptions. Corrected-flow-per-area values are Table 9-6 mid-range;
+# the rest are rules of thumb.
+DEFAULT_SIZING = {
+    "fan_corrected_flow_per_area": 41.0,  # lbm/s/ft2, Table 9-6 range 40-42
+    "hpc_corrected_flow_per_area": 37.0,  # lbm/s/ft2, Table 9-6 range 36-38
+    "fan_hub_tip": 0.35,  # rule of thumb for military fans
+    "hpc_hub_tip_inlet": 0.65,  # Table 9-6 range 0.60-0.75
+    "hpc_hub_tip_exit": 0.91,  # Table 9-6 range 0.90-0.92
+    "hpc_tip_speed_ft_per_sec": 1300.0,  # Table 9-6 exit rim speed range 1300-1500
+    "hpc_stage_loading": 0.325,  # Table 9-6 range 0.30-0.35
+    "turbine_mean_speed_ft_per_sec": 1200.0,  # rule of thumb
+    "turbine_stage_loading": 2.0,  # rule of thumb, delta-h / U^2
+    "turbine_hub_tip": 0.80,  # rule of thumb
+    "M3": 0.30, "M9_throat": 1.0,  # rule of thumb / choked throat
+    "fan_aspect_ratio": 2.5, "hpc_aspect_ratio": 2.0, "turbine_aspect_ratio": 3.0,
+    "stage_length_per_chord": 2.5,  # rotor + stator chords plus gaps, rule of thumb
+    "combustor_length_per_diameter": 1.0,  # rule of thumb
+    "mixer_length_per_diameter": 1.07,  # Nordqvist et al., ISABE-2017-22635, Table 14
+    "afterburner_length_per_diameter": 2.0,  # rule of thumb
+    "nozzle_length_per_diameter": 1.0,  # rule of thumb
+    "cg_fraction_of_length": 0.45,  # rule of thumb, from fan face
+}
+SIZING_SOURCE = (
+    "Corrected flow per area, hub/tip ratios, HPC tip speed and stage loading: "
+    "Mattingly Table 9-6 mid-range. Fan stage count: Table 9-6 pressure ratio per "
+    "stage. Mixer L/D: Nordqvist et al. ISABE-2017-22635 Table 14. Other lengths, "
+    "turbine loading and CG position are rules of thumb (about +/-20%)."
+)
+
+_BTU = 778.16
+_GC = 32.174
+
+
+def assumptions_with(overrides: dict | None) -> dict:
+    a = dict(DEFAULT_ASSUMPTIONS)
+    for k, v in (overrides or {}).items():
+        if k not in a:
+            raise ValueError(f"unknown assumption '{k}'. Valid: {sorted(a)}")
+        a[k] = v
+    return a
+
+
+def resolve_condition(M0: float, altitude_ft: float | None, T0: float | None,
+                      delta_T_F: float = 0.0, P0: float | None = None) -> dict:
+    """Flight condition from altitude (standard atmosphere) or from T0."""
+    if altitude_ft is not None:
+        atm = standard_atmosphere(altitude_ft, delta_T_F)
+        T0_used = T0 if T0 is not None else atm["T0_R"]
+        P0_used = P0 if P0 is not None else atm["P0_psia"]
+        src = "standard atmosphere" if T0 is None else "user T0, standard-atmosphere P0"
+    elif T0 is not None:
+        T0_used, P0_used, src = T0, P0, "user T0 (no altitude: absolute pressures unavailable)"
+    else:
+        raise ValueError("give altitude_ft or T0")
+    return {"M0": M0, "altitude_ft": altitude_ft, "delta_T_F": delta_T_F,
+            "T0_R": T0_used, "P0_psia": P0_used, "source": src}
+
+
+def cycle(cond: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
+          afterburner_on: bool, assumptions: dict, airflow: float | None = None):
+    a = dict(assumptions)
+    try:
+        out = run_on_design_cycle(CycleInputs(
+            M0=cond["M0"], T0=cond["T0_R"], Tt4=Tt4, Tt7=Tt7, pi_c=pi_c, pi_f=pi_f,
+            afterburner_on=afterburner_on, airflow_lbm_per_sec=airflow, **a))
+    except TypeError as e:  # complex intermediate: no physical solution
+        raise ValueError(f"no physical cycle solution at this condition ({e})") from None
+    if out.alpha <= 0 or (cond["M0"] > 0 and not (0 < out.eta_O < 1)):
+        raise ValueError(
+            f"non-physical cycle at this condition (bypass ratio {out.alpha:.3f}); "
+            "the turbine cannot drive the fan and compressor with these choices")
+    return out
+
+
+def airflow_for(required_thrust_lbf: float | None, airflow: float | None,
+                specific_thrust: float) -> tuple[float | None, str]:
+    if airflow:
+        return airflow, "given"
+    if required_thrust_lbf:
+        if specific_thrust <= 0:
+            raise ValueError("non-positive specific thrust: no airflow can meet the thrust")
+        return required_thrust_lbf / specific_thrust, "required thrust / specific thrust"
+    return None, "not set (give required_thrust_lbf or airflow_lbm_per_sec)"
+
+
+def station_table(out, cond: dict, airflow: float | None, assumptions: dict,
+                  afterburner_on: bool) -> list[dict]:
+    """Absolute Tt, Pt, mass flow, Mach and area at each station."""
+    T0, P0 = cond["T0_R"], cond["P0_psia"]
+    R_c = _R_from_gamma_cp(assumptions["gamma_c"], assumptions["cp_c"])
+    R_t = _R_from_gamma_cp(assumptions["gamma_t"], assumptions["cp_t"])
+    R_AB = _R_from_gamma_cp(assumptions["gamma_AB"], assumptions["cp_AB"])
+    fl = out.flows
+    core = fl["core"]
+    m41 = core * (1 - assumptions["bleed_fraction"]) + fl["fuel_main"]
+    gas = {"cold": (assumptions["gamma_c"], R_c), "hot": (assumptions["gamma_t"], R_t),
+           "ab": (assumptions["gamma_AB"], R_AB)}
+    rows = [
+        ("0", "Free stream", 1.0, None, "cold"),
+        ("2", "Fan face", 1.0, None, "cold"),
+        ("13", "Fan exit / bypass duct", fl["bypass"], out.M16, "cold"),
+        ("3", "Compressor exit", core, DEFAULT_SIZING["M3"], "cold"),
+        ("4", "Burner exit", core * (1 - assumptions["bleed_fraction"] - assumptions["cooling_fraction"]) + fl["fuel_main"], None, "hot"),
+        ("4.1", "Turbine nozzle throat", m41, 1.0, "hot"),
+        ("5", "Turbine exit / mixer core inlet", m41, assumptions["M6"], "hot"),
+        ("6A", "Mixer exit", m41 + fl["bypass"], out.M6A, "hot"),
+        ("7", "Afterburner exit", fl["exit"], None, "ab" if afterburner_on else "hot"),
+        ("9", "Nozzle exit", fl["exit"], out.M9, "ab" if afterburner_on else "hot"),
+    ]
+    table = []
+    for sid, name, frac, mach, g in rows:
+        tt, pt = out.stations[sid]
+        Tt, Pt = tt * T0, (pt * P0 if P0 else None)
+        mdot = frac * airflow if airflow else None
+        area = None
+        if mdot and Pt and mach:
+            gamma, R = gas[g]
+            area = mdot * sqrt(Tt) / (Pt * 144.0 * _mfp(mach, gamma, R, _GC))
+        table.append({"station": sid, "name": name, "Tt_R": Tt, "Pt_psia": Pt,
+                      "mass_flow_lbm_per_sec": mdot, "mach": mach, "area_ft2": area})
+    return table
+
+
+def flowpath(out, cond: dict, airflow: float, assumptions: dict, afterburner_on: bool,
+             pi_f: float, sizing: dict | None = None,
+             has_afterburner: bool | None = None) -> dict:
+    """Areas, diameters, stage counts and lengths of the engine."""
+    s = dict(DEFAULT_SIZING)
+    s.update(sizing or {})
+    if not cond["P0_psia"]:
+        raise ValueError("flowpath sizing needs absolute pressure: give altitude_ft")
+    st = {r["station"]: r for r in station_table(out, cond, airflow, assumptions, afterburner_on)}
+
+    def tip_d(area, hub_tip):
+        return sqrt(4 * area / (pi * (1 - hub_tip**2)))
+
+    # Fan face from corrected flow per unit area (Table 9-6).
+    theta2, delta2 = st["2"]["Tt_R"] / 518.67, st["2"]["Pt_psia"] / 14.696
+    m_corr2 = airflow * sqrt(theta2) / delta2
+    A2 = m_corr2 / s["fan_corrected_flow_per_area"]
+    D_fan = tip_d(A2, s["fan_hub_tip"])
+    # Core compressor inlet from its corrected flow.
+    m_core = st["3"]["mass_flow_lbm_per_sec"]
+    theta25, delta25 = st["13"]["Tt_R"] / 518.67, st["13"]["Pt_psia"] / 14.696
+    A25 = m_core * sqrt(theta25) / delta25 / s["hpc_corrected_flow_per_area"]
+    D_hpc_in = tip_d(A25, s["hpc_hub_tip_inlet"])
+    A3 = st["3"]["area_ft2"]
+    D_hpc_out = tip_d(A3, s["hpc_hub_tip_exit"])
+    A41 = st["4.1"]["area_ft2"]
+    A5 = st["5"]["area_ft2"]
+    D_turb = tip_d(A5, s["turbine_hub_tip"])
+    A16 = st["13"]["area_ft2"]
+    A6A = st["6A"]["area_ft2"]
+    D_mix = sqrt(4 * A6A / pi)
+    A9 = st["9"]["area_ft2"]
+    D9 = sqrt(4 * A9 / pi)
+    # Nozzle throat (choked).
+    gamma9 = assumptions["gamma_AB"] if afterburner_on else assumptions["gamma_t"]
+    cp9 = assumptions["cp_AB"] if afterburner_on else assumptions["cp_t"]
+    R9 = _R_from_gamma_cp(gamma9, cp9)
+    A8 = st["9"]["mass_flow_lbm_per_sec"] * sqrt(st["9"]["Tt_R"]) / (
+        st["9"]["Pt_psia"] * 144.0 * _mfp(1.0, gamma9, R9, _GC))
+
+    # Stage counts.
+    if pi_f <= 2.0:
+        n_fan = 1
+    elif pi_f <= 3.5:
+        n_fan = 2
+    elif pi_f <= 4.5:
+        n_fan = 3
+    else:
+        n_fan = ceil(log(pi_f) / log(1.65))
+    cp_c, cp_t = assumptions["cp_c"], assumptions["cp_t"]
+    dh_hpc = cp_c * (st["3"]["Tt_R"] - st["13"]["Tt_R"]) * _BTU * _GC
+    n_hpc = max(1, ceil(dh_hpc / (s["hpc_stage_loading"] * s["hpc_tip_speed_ft_per_sec"] ** 2)))
+    dh_t = cp_t * (st["4.1"]["Tt_R"] - st["5"]["Tt_R"]) * _BTU * _GC
+    n_turb = max(1, ceil(dh_t / (s["turbine_stage_loading"] * s["turbine_mean_speed_ft_per_sec"] ** 2)))
+
+    # Lengths from blade height / aspect ratio (chord) per stage.
+    def stage_len(D_tip, hub_tip, ar):
+        h = D_tip * (1 - hub_tip) / 2
+        return s["stage_length_per_chord"] * h / ar
+
+    L_fan = n_fan * stage_len(D_fan, s["fan_hub_tip"], s["fan_aspect_ratio"])
+    hpc_ht_mean = (s["hpc_hub_tip_inlet"] + s["hpc_hub_tip_exit"]) / 2
+    L_hpc = n_hpc * stage_len((D_hpc_in + D_hpc_out) / 2, hpc_ht_mean, s["hpc_aspect_ratio"])
+    L_comb = s["combustor_length_per_diameter"] * D_hpc_out
+    L_turb = n_turb * stage_len(D_turb, s["turbine_hub_tip"], s["turbine_aspect_ratio"])
+    L_mix = s["mixer_length_per_diameter"] * D_mix
+    ab_section = afterburner_on if has_afterburner is None else has_afterburner
+    L_ab = s["afterburner_length_per_diameter"] * D_mix if ab_section else 0.0
+    L_noz = s["nozzle_length_per_diameter"] * max(D9, D_mix)
+    sections = [
+        ("Fan", L_fan, D_fan), ("Compressor", L_hpc, D_hpc_in), ("Combustor", L_comb, D_hpc_out),
+        ("Turbine", L_turb, D_turb), ("Mixer", L_mix, D_mix), ("Afterburner", L_ab, D_mix),
+        ("Nozzle", L_noz, D9),
+    ]
+    x, layout = 0.0, []
+    for name, length, dia in sections:
+        if length <= 0:
+            continue
+        layout.append({"component": name, "x_start_ft": x, "length_ft": length,
+                       "outer_diameter_ft": dia})
+        x += length
+    return {
+        "airflow_lbm_per_sec": airflow,
+        "corrected_airflow_lbm_per_sec": m_corr2,
+        "areas_ft2": {"fan_face": A2, "compressor_inlet": A25, "compressor_exit": A3,
+                      "turbine_inlet_throat": A41, "turbine_exit": A5, "bypass_duct": A16,
+                      "mixer_exit": A6A, "nozzle_throat": A8, "nozzle_exit": A9},
+        "diameters_ft": {"fan_tip": D_fan, "compressor_inlet_tip": D_hpc_in,
+                         "compressor_exit_tip": D_hpc_out, "turbine_tip": D_turb,
+                         "mixer": D_mix, "nozzle_exit": D9},
+        "stages": {"fan": n_fan, "compressor": n_hpc, "turbine": n_turb},
+        "layout": layout,
+        "length_ft": x,
+        "max_diameter_ft": max(d for _, l, d in sections if l > 0),
+        "cg_from_fan_face_ft": s["cg_fraction_of_length"] * x,
+        "assumptions": s,
+        "method_note": SIZING_SOURCE,
+    }
+
+
+def raymer_weight(max_thrust_lbf: float, max_mach: float, bypass_ratio: float,
+                  afterburning: bool) -> dict:
+    """Statistical rubber-engine weight and size (Raymer, Aircraft Design:
+    A Conceptual Approach, Ch. 10). T = max sea-level static thrust, lbf."""
+    T, M, B = max_thrust_lbf, max(max_mach, 0.0), bypass_ratio
+    if afterburning:
+        W = 0.063 * T**1.1 * M**0.25 * exp(-0.81 * B)
+        L = 0.255 * T**0.4 * M**0.2
+        D = 0.024 * T**0.5 * exp(0.04 * B)
+    else:
+        W = 0.084 * T**1.1 * exp(-0.045 * B)
+        L = 0.185 * T**0.4 * M**0.2
+        D = 0.033 * T**0.5 * exp(0.04 * B)
+    return {"weight_lb": W, "length_ft": L, "diameter_ft": D,
+            "method_note": "Raymer, Aircraft Design: A Conceptual Approach, Ch. 10 "
+                           "statistical equations for current-technology turbofans; "
+                           "about +/-15% for engines like those in its database."}
+
+
+# ---------------------------------------------------------------------
+# Requirement checks at each guarantee point's own condition
+# ---------------------------------------------------------------------
+_DT = re.compile(r"std\s*\+\s*(\d+(?:\.\d+)?)\s*([fc])", re.I)
+
+
+def parse_power_setting(text: str) -> dict:
+    t = text.lower()
+    ab = "augmented" in t and "nonaugmented" not in t and "non-augmented" not in t
+    throttle = "partial" in t or "minimum" in t
+    dT = 0.0
+    m = _DT.search(t)
+    if m:
+        dT = float(m.group(1)) * (1.8 if m.group(2).lower() == "c" else 1.0)
+    return {"afterburner_on": ab, "throttle_to_thrust": throttle, "delta_T_F": dT}
+
+
+def _solve_throttle(fn, lo, hi, target, n=24):
+    """Find x in [lo, hi] with fn(x) = target. fn rises with x. Returns
+    (x, status): status is 'solved', 'above' (even lo gives more than the
+    target), or 'below' (even hi falls short)."""
+    xs = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
+    vals = []
+    for x in xs:
+        try:
+            vals.append((x, fn(x)))
+        except (ValueError, ZeroDivisionError, TypeError):
+            continue
+    if not vals:
+        return None, "below"
+    if vals[0][1] >= target:
+        return vals[0][0], "above"
+    if vals[-1][1] < target:
+        return vals[-1][0], "below"
+    for (x0, f0), (x1, f1) in zip(vals, vals[1:]):
+        if f0 < target <= f1:
+            for _ in range(40):
+                xm = (x0 + x1) / 2
+                if fn(xm) < target:
+                    x0 = xm
+                else:
+                    x1 = xm
+            return (x0 + x1) / 2, "solved"
+    return vals[-1][0], "below"
+
+
+def _fan_face_factor(cond: dict, pi_d_max: float) -> float:
+    """delta2/sqrt(theta2): converts corrected airflow to actual airflow."""
+    M = cond["M0"]
+    pt2 = cond["P0_psia"] * (1 + 0.2 * M**2) ** 3.5 * pi_d_max
+    tt2 = cond["T0_R"] * (1 + 0.2 * M**2)
+    return (pt2 / 14.696) / sqrt(tt2 / 518.67)
+
+
+def evaluate_point(gp: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
+                   assumptions: dict, corrected_airflow: float | None,
+                   use_table_airflow: bool = True) -> dict:
+    ps = parse_power_setting(gp.get("power_setting", ""))
+    dT = gp.get("delta_T_F") if gp.get("delta_T_F") is not None else ps["delta_T_F"]
+    cond = resolve_condition(gp["mach"], gp["altitude_ft"], None, dT)
+    notes = []
+    airflow = gp.get("airflow_lbm_per_sec") if use_table_airflow else None
+    if airflow:
+        notes.append("Airflow from the guarantee table.")
+    elif corrected_airflow:
+        airflow = corrected_airflow * _fan_face_factor(cond, assumptions["pi_d_max"])
+        notes.append("Airflow from the sized engine at constant corrected flow.")
+    ab = ps["afterburner_on"]
+
+    def run(t4, t7):
+        return cycle(cond, t4, t7, pi_c, pi_f, ab, assumptions, airflow)
+
+    out = run(Tt4, Tt7)
+    setting = {"Tt4_R": Tt4, "Tt7_R": Tt7 if ab else None}
+    req_F = gp.get("min_net_thrust_lbf")
+    if ps["throttle_to_thrust"] and req_F and airflow:
+        if ab:
+            lo = out.stations["6A"][0] * cond["T0_R"] + 5.0  # afterburner just lit
+            x, status = _solve_throttle(lambda t7: run(Tt4, t7).F_over_m0 * airflow, lo, Tt7, req_F)
+            if x is not None:
+                out, setting = run(Tt4, x), {"Tt4_R": Tt4, "Tt7_R": x}
+            label = f"afterburner Tt7 = {x:.0f} R"
+        else:
+            x, status = _solve_throttle(lambda t4: run(t4, Tt7).F_over_m0 * airflow, 0.6 * Tt4, Tt4, req_F)
+            if x is not None:
+                out, setting = run(x, Tt7), {"Tt4_R": x, "Tt7_R": None}
+            label = f"Tt4 = {x:.0f} R" if x else "full throttle"
+        notes.append({
+            "solved": f"Throttled to {label} to give exactly the required thrust.",
+            "above": f"Even at the lowest setting ({label}) thrust exceeds the requirement; SFC shown there.",
+            "below": "Required thrust not reached even at full throttle.",
+        }[status])
+    F = out.F_over_m0 * airflow if airflow else None
+    thrust_margin = (F - req_F) / req_F * 100 if (F and req_F) else None
+    sfc_max = gp.get("max_sfc")
+    sfc_margin = (sfc_max - out.S) / sfc_max * 100 if sfc_max else None
+    if not airflow and req_F:
+        notes.append("Thrust not compared: no airflow for this point.")
+    return {
+        "point_id": gp.get("point_id", "?"),
+        "power_setting": gp.get("power_setting", ""),
+        "condition": {"mach": gp["mach"], "altitude_ft": gp["altitude_ft"], "delta_T_F": dT,
+                      "T0_R": cond["T0_R"], "P0_psia": cond["P0_psia"],
+                      "afterburner_on": ab, **setting},
+        "airflow_lbm_per_sec": airflow,
+        "specific_thrust": out.F_over_m0,
+        "net_thrust_lbf": F,
+        "tsfc": out.S,
+        "required_min_thrust_lbf": req_F,
+        "required_max_sfc": sfc_max,
+        "thrust_margin_pct": thrust_margin,
+        "sfc_margin_pct": sfc_margin,
+        "meets_thrust": None if thrust_margin is None else thrust_margin >= -1e-6,
+        "meets_sfc": None if sfc_margin is None else sfc_margin >= 0,
+        "notes": " ".join(notes),
+    }
+
+
+def evaluate_requirements(points: list[dict], Tt4: float, Tt7: float, pi_c: float,
+                          pi_f: float, assumptions: dict, airflow_mode: str = "size",
+                          corrected_airflow: float | None = None) -> dict:
+    """Check every guarantee point.
+
+    airflow_mode:
+      'size'  -- size the engine: pick the smallest corrected airflow that meets
+                 every full-power thrust requirement, then hold it constant.
+      'table' -- use each point's own airflow from the table (reference engine).
+      'given' -- use the supplied corrected_airflow at every point.
+    """
+    sizing_point = None
+    if airflow_mode == "size":
+        need = []
+        for gp in points:
+            ps = parse_power_setting(gp.get("power_setting", ""))
+            if ps["throttle_to_thrust"] or not gp.get("min_net_thrust_lbf"):
+                continue
+            dT = gp.get("delta_T_F") if gp.get("delta_T_F") is not None else ps["delta_T_F"]
+            cond = resolve_condition(gp["mach"], gp["altitude_ft"], None, dT)
+            try:
+                out = cycle(cond, Tt4, Tt7, pi_c, pi_f, ps["afterburner_on"], assumptions)
+            except ValueError:
+                continue
+            k = _fan_face_factor(cond, assumptions["pi_d_max"])
+            need.append((gp["min_net_thrust_lbf"] / (out.F_over_m0 * k), gp.get("point_id")))
+        if not need:
+            raise ValueError("no full-power thrust requirement to size the engine on")
+        corrected_airflow, sizing_point = max(need)
+    elif airflow_mode == "given" and not corrected_airflow:
+        raise ValueError("airflow_mode 'given' needs corrected_airflow_lbm_per_sec")
+    rows = []
+    for gp in points:
+        try:
+            rows.append(evaluate_point(gp, Tt4, Tt7, pi_c, pi_f, assumptions, corrected_airflow,
+                                       use_table_airflow=(airflow_mode == "table")))
+        except ValueError as e:
+            rows.append({"point_id": gp.get("point_id", "?"), "power_setting": gp.get("power_setting", ""),
+                         "error": str(e), "meets_thrust": None, "meets_sfc": None})
+    checks = [r[k] for r in rows for k in ("meets_thrust", "meets_sfc") if r[k] is not None]
+    return {
+        "airflow_mode": airflow_mode,
+        "corrected_airflow_lbm_per_sec": corrected_airflow,
+        "sizing_point": sizing_point,
+        "points": rows,
+        "n_points": len(rows),
+        "n_points_meeting_all": sum(1 for r in rows if "error" not in r and r["meets_thrust"] is not False and r["meets_sfc"] is not False),
+        "n_points_failed_to_evaluate": sum(1 for r in rows if "error" in r),
+        "n_checks_met": sum(1 for c in checks if c),
+        "n_checks": len(checks),
+    }
+
+
+REQUIREMENTS_NOTE = (
+    "Each point is evaluated at its own Mach, altitude and temperature with the "
+    "standard atmosphere, holding the design pi_c and pi_f fixed. This is an "
+    "on-design approximation, not off-design matching (Mattingly Ch. 8), so "
+    "margins at points far from the design condition are indicative. Partial-power "
+    "points are throttled (Tt7, or Tt4 without afterburner) to the required thrust "
+    "before SFC is compared. Targets are soft: misses are for engineering judgement."
+)
+
+
+def sensitivity(cond: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
+                afterburner_on: bool, assumptions: dict, required_thrust_lbf: float,
+                max_mach: float, changes: list[dict],
+                max_thrust_lbf: float | None = None) -> list[dict]:
+    """Change one assumption at a time, holding the required thrust at the
+    design point. Weight uses max_thrust_lbf (sea-level max) when given."""
+    T_w = max_thrust_lbf or required_thrust_lbf
+    base = cycle(cond, Tt4, Tt7, pi_c, pi_f, afterburner_on, assumptions)
+    m_base = required_thrust_lbf / base.F_over_m0
+    fp_base = flowpath(base, cond, m_base, assumptions, afterburner_on, pi_f)
+    w_base = raymer_weight(T_w, max_mach, base.alpha, afterburner_on)["weight_lb"]
+    rows = []
+    for ch in changes:
+        name, delta = ch["parameter"], ch["delta"]
+        a = dict(assumptions)
+        t4 = Tt4
+        if name == "Tt4":
+            t4 = Tt4 + delta
+        elif name in a:
+            a[name] = a[name] + delta
+        else:
+            raise ValueError(f"unknown parameter '{name}'")
+        try:
+            o = cycle(cond, t4, Tt7, pi_c, pi_f, afterburner_on, a,
+                      m_base if a.get("power_extraction_hp") else None)
+            m = required_thrust_lbf / o.F_over_m0
+            fp = flowpath(o, cond, m, a, afterburner_on, pi_f)
+            w = raymer_weight(T_w, max_mach, o.alpha, afterburner_on)["weight_lb"]
+            rows.append({
+                "parameter": name, "delta": delta,
+                "tsfc_change_pct": (o.S - base.S) / base.S * 100,
+                "specific_thrust_change_pct": (o.F_over_m0 - base.F_over_m0) / base.F_over_m0 * 100,
+                "airflow_change_pct": (m - m_base) / m_base * 100,
+                "fan_diameter_change_pct": (fp["diameters_ft"]["fan_tip"] - fp_base["diameters_ft"]["fan_tip"]) / fp_base["diameters_ft"]["fan_tip"] * 100,
+                "weight_change_pct": (w - w_base) / w_base * 100,
+            })
+        except (ValueError, ZeroDivisionError) as e:
+            rows.append({"parameter": name, "delta": delta, "error": str(e)})
+    return rows
+
+
+DEFAULT_SENSITIVITY = [
+    {"parameter": "e_c", "delta": -0.01},
+    {"parameter": "e_t", "delta": -0.01},
+    {"parameter": "Tt4", "delta": -100.0},
+    {"parameter": "pi_b", "delta": -0.01},
+    {"parameter": "cooling_fraction", "delta": 0.02},
+]
+
+
+# ---------------------------------------------------------------------
+# One-call evaluation of a candidate design
+# ---------------------------------------------------------------------
+def rounded(obj, sig: int = 5):
+    """Round floats to a few significant figures to keep tool output small."""
+    if isinstance(obj, float):
+        if obj == 0 or obj != obj:
+            return obj
+        return float(f"{obj:.{sig}g}")
+    if isinstance(obj, dict):
+        return {k: rounded(v, sig) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [rounded(v, sig) for v in obj]
+    return obj
+
+
+def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
+                    guarantee_points: list[dict] | None = None, airflow_mode: str = "size",
+                    max_mach: float | None = None, max_airflow: float | None = None,
+                    max_fan_diameter_ft: float | None = None, sizing: dict | None = None) -> dict:
+    a = assumptions_with(design.get("assumptions"))
+    cond = resolve_condition(design["M0"], design.get("altitude_ft"), design.get("T0"),
+                             design.get("delta_T_F", 0.0))
+    Tt4, Tt7, pc, pf = design["Tt4"], design["Tt7"], design["pi_c"], design["pi_f"]
+    ab_design = bool(design.get("afterburner_on"))
+    out = cycle(cond, Tt4, Tt7, pc, pf, ab_design, a)
+    if not cond["P0_psia"]:
+        raise ValueError("give altitude_ft for the design point so the engine can be sized")
+    k_design = _fan_face_factor(cond, a["pi_d_max"])
+
+    # 1. Engine size (corrected airflow), from the design thrust and/or the requirements.
+    candidates = []
+    if required_thrust_lbf:
+        candidates.append((required_thrust_lbf / out.F_over_m0 / k_design, "design point"))
+    req = None
+    if guarantee_points:
+        if airflow_mode == "size":
+            r0 = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "size")
+            candidates.append((r0["corrected_airflow_lbm_per_sec"], r0["sizing_point"]))
+        elif airflow_mode == "table":
+            req = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "table")
+    if not candidates:
+        raise ValueError("give required_thrust_lbf or guarantee_points to size the engine")
+    corrected, sizing_point = max(candidates)
+    if guarantee_points and req is None:
+        req = evaluate_requirements(guarantee_points, Tt4, Tt7, pc, pf, a, "given", corrected)
+        req["airflow_mode"] = "size"
+        req["sizing_point"] = sizing_point
+    airflow = corrected * k_design
+
+    # 2. Design-point performance, stations and flowpath.
+    has_ab = ab_design or any(parse_power_setting(g.get("power_setting", ""))["afterburner_on"]
+                              for g in (guarantee_points or []))
+    stations = station_table(out, cond, airflow, a, ab_design)
+    fp = flowpath(out, cond, airflow, a, ab_design, pf, sizing, has_afterburner=has_ab)
+
+    # 3. Sea-level static max thrust and weight.
+    sls = resolve_condition(0.0, 0.0, None)
+    k_sls = _fan_face_factor(sls, a["pi_d_max"])
+    sls_airflow = corrected * k_sls
+    sls_out = cycle(sls, Tt4, Tt7, pc, pf, has_ab, a)
+    sls_thrust = sls_out.F_over_m0 * sls_airflow
+    mm = max_mach if max_mach is not None else max(
+        [cond["M0"]] + [g["mach"] for g in (guarantee_points or [])])
+    weight = raymer_weight(sls_thrust, mm, out.alpha, has_ab)
+
+    # 4. Size limits and overall verdict.
+    violations = []
+    if req:
+        for p in req["points"]:
+            if "error" in p:
+                violations.append(f"{p['point_id']}: not evaluated ({p['error']})")
+                continue
+            if p["meets_thrust"] is False:
+                violations.append(f"{p['point_id']}: thrust {p['thrust_margin_pct']:.1f}%")
+            if p["meets_sfc"] is False:
+                violations.append(f"{p['point_id']}: SFC {p['sfc_margin_pct']:.1f}%")
+    if max_airflow and sls_airflow > max_airflow:
+        violations.append(f"airflow {sls_airflow:.0f} lbm/s exceeds limit {max_airflow:.0f}")
+    if max_fan_diameter_ft and fp["diameters_ft"]["fan_tip"] > max_fan_diameter_ft:
+        violations.append(f"fan diameter {fp['diameters_ft']['fan_tip']:.2f} ft exceeds limit {max_fan_diameter_ft:.2f}")
+
+    return rounded({
+        "design": {"M0": cond["M0"], "altitude_ft": cond["altitude_ft"], "T0_R": cond["T0_R"],
+                   "P0_psia": cond["P0_psia"], "Tt4_R": Tt4, "Tt7_R": Tt7, "pi_c": pc,
+                   "pi_f": pf, "bypass_ratio": out.alpha, "afterburner_on": ab_design},
+        "performance": {"specific_thrust": out.F_over_m0, "tsfc": out.S,
+                        "fuel_air_ratio": out.f, "afterburner_fuel_air_ratio": out.f_AB,
+                        "overall_fuel_air_ratio": out.f_O, "thermal_efficiency": out.eta_T,
+                        "propulsive_efficiency": out.eta_P, "overall_efficiency": out.eta_O,
+                        "net_thrust_lbf": out.F_over_m0 * airflow,
+                        "turbine_rotor_inlet_temperature_R": out.Tt4_1,
+                        "jet_velocity_ft_per_sec": out.V9_over_a0 * out.a0,
+                        "nozzle_exit_mach": out.M9},
+        "engine_size": {"corrected_airflow_lbm_per_sec": corrected, "sized_by": sizing_point,
+                        "design_airflow_lbm_per_sec": airflow,
+                        "sea_level_static_airflow_lbm_per_sec": sls_airflow,
+                        "sea_level_static_max_thrust_lbf": sls_thrust},
+        "mass_flows_lbm_per_sec": {k: v * airflow for k, v in out.flows.items()},
+        "stations": stations,
+        "flowpath": {k: fp[k] for k in ("areas_ft2", "diameters_ft", "stages", "layout",
+                                        "length_ft", "max_diameter_ft", "cg_from_fan_face_ft")},
+        "weight": {"engine_weight_lb": weight["weight_lb"],
+                   "statistical_length_ft": weight["length_ft"],
+                   "statistical_diameter_ft": weight["diameter_ft"],
+                   "max_mach_used": mm, "afterburning": has_ab},
+        "requirements": req,
+        "meets_all_requirements": (not violations) if (req or max_airflow or max_fan_diameter_ft) else None,
+        "violations": violations,
+        "assumptions_used": a,
+        "method_note": ("Cycle: Mattingly Sec. 7-6 with bleed/cooling balances. "
+                        + REQUIREMENTS_NOTE + " Flowpath: " + SIZING_SOURCE
+                        + " Weight: " + weight["method_note"]),
+    })

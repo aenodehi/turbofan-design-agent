@@ -1,0 +1,104 @@
+"""Request models for the design-level tools (atmosphere, requirements,
+flowpath, weight, sensitivity, and the one-call design evaluation)."""
+
+from typing import List, Literal, Optional
+
+from pydantic import BaseModel, Field, model_validator
+
+from .schemas_extra import GuaranteePoint
+
+
+class DesignPoint(BaseModel):
+    """One engine design: flight condition plus the design choices."""
+
+    M0: float = Field(..., ge=0.0, le=3.0, description="Design flight Mach number")
+    altitude_ft: Optional[float] = Field(None, ge=-1000, le=155000, description="Design pressure altitude, ft (preferred over T0)")
+    delta_T_F: float = Field(0.0, description="Temperature offset from standard day, deg F")
+    T0: Optional[float] = Field(None, gt=0, description="Ambient temperature, deg R, if no altitude is given")
+    Tt4: float = Field(..., gt=0, description="Burner exit total temperature, deg R")
+    Tt7: float = Field(..., gt=0, description="Afterburner exit total temperature, deg R")
+    pi_c: float = Field(..., gt=1, description="Compressor pressure ratio")
+    pi_f: float = Field(..., gt=1, description="Fan pressure ratio")
+    afterburner_on: bool = Field(False, description="Afterburner lit at the design point")
+    assumptions: Optional[dict] = Field(
+        None,
+        description=(
+            "Overrides of component assumptions, keyed by name: e_c, e_f, e_t, eta_b, "
+            "eta_AB, eta_m, pi_d_max, pi_b, pi_AB, pi_M_max, pi_n, P0_over_P9, M6, "
+            "h_PR, gamma_c, cp_c, gamma_t, cp_t, gamma_AB, cp_AB, bleed_fraction, "
+            "cooling_fraction, power_extraction_hp. Omitted keys use Mattingly "
+            "Example 7-10 defaults."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _need_condition(self):
+        if self.T0 is None and self.altitude_ft is None:
+            raise ValueError("give altitude_ft (preferred) or T0")
+        return self
+
+
+class AtmosphereRequest(BaseModel):
+    altitude_ft: float = Field(..., ge=-1000, le=155000, description="Pressure altitude, ft")
+    delta_T_F: float = Field(0.0, description="Temperature offset from standard day, deg F")
+
+
+class RequirementsRequest(BaseModel):
+    design: DesignPoint
+    guarantee_points: List[GuaranteePoint] = Field(..., description="Requirement rows to check")
+    airflow_mode: Literal["size", "table", "given"] = Field(
+        "size",
+        description=(
+            "'size': find the smallest engine (corrected airflow) meeting every full-power "
+            "thrust requirement and hold it; 'table': use each row's airflow; 'given': use "
+            "corrected_airflow_lbm_per_sec"
+        ),
+    )
+    corrected_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0)
+
+
+class FlowpathRequest(BaseModel):
+    design: DesignPoint
+    required_thrust_lbf: Optional[float] = Field(None, gt=0, description="Thrust at the design point; sets airflow")
+    airflow_lbm_per_sec: Optional[float] = Field(None, gt=0, description="Design-point airflow, lbm/s")
+    sizing: Optional[dict] = Field(None, description="Overrides of sizing rules (hub/tip ratios, aspect ratios, L/D)")
+
+    @model_validator(mode="after")
+    def _need_size(self):
+        if not self.required_thrust_lbf and not self.airflow_lbm_per_sec:
+            raise ValueError("give required_thrust_lbf or airflow_lbm_per_sec")
+        return self
+
+
+class WeightRequest(BaseModel):
+    max_thrust_lbf: float = Field(..., gt=0, description="Maximum sea-level static thrust, lbf (max augmented if afterburning)")
+    max_mach: float = Field(..., ge=0, le=4, description="Maximum flight Mach number")
+    bypass_ratio: float = Field(..., ge=0)
+    afterburning: bool = True
+
+
+class SensitivityChange(BaseModel):
+    parameter: str = Field(..., description="Tt4 or any assumption name, e.g. e_c, pi_b, cooling_fraction")
+    delta: float = Field(..., description="Change to apply, in the parameter's own units")
+
+
+class SensitivityRequest(BaseModel):
+    design: DesignPoint
+    required_thrust_lbf: float = Field(..., gt=0, description="Thrust held constant at the design point")
+    max_mach: float = Field(..., ge=0, le=4)
+    max_thrust_lbf: Optional[float] = Field(None, gt=0, description="Max sea-level thrust for the weight estimate")
+    changes: Optional[List[SensitivityChange]] = Field(None, description="Omit for the default set")
+
+
+class EvaluateDesignRequest(BaseModel):
+    """Everything about one candidate in a single call."""
+
+    design: DesignPoint
+    required_thrust_lbf: Optional[float] = Field(None, gt=0, description="Required net thrust at the design point")
+    guarantee_points: Optional[List[GuaranteePoint]] = Field(None, description="Requirement rows to check")
+    airflow_mode: Literal["size", "table", "given"] = "size"
+    max_mach: Optional[float] = Field(None, ge=0, le=4, description="Max flight Mach for the weight estimate; default = highest Mach in the requirements")
+    max_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0, description="Size limit: maximum sea-level static airflow")
+    max_fan_diameter_ft: Optional[float] = Field(None, gt=0, description="Size limit: maximum fan tip diameter")
+    sizing: Optional[dict] = None
+    rationale: Optional[str] = Field(None, description="One sentence: why you are trying this candidate (shown in the iteration log)")
