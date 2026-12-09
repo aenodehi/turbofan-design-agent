@@ -134,7 +134,7 @@ def chosen_candidate(events, calls):
         if all(k in c for k in ("pi_c", "pi_f")):
             return {"pi_c": float(c["pi_c"]), "pi_f": float(c["pi_f"]),
                     "Tt4": float(c.get("Tt4") or c.get("Tt4_R") or 0) or None}, "checkpoint"
-    evals = [c for c in calls if short(c["name"]) == "evaluate_design" and c["ok"]]
+    evals = [c for c in calls if short(c["name"]) == "evaluate_design" and c["ok"] and '"non_physical"' not in (c["data"] or "")]
     if not evals:
         return None, "none"
     best = None

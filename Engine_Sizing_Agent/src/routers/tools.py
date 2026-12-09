@@ -258,11 +258,24 @@ def register_tools(mcp):
         step instead of five. Every number comes from the physics code, and
         assumptions_used lists every value assumed.
         """
-        r = D.evaluate_design(
-            request.design.model_dump(), request.required_thrust_lbf,
-            [gp.model_dump() for gp in request.guarantee_points] if request.guarantee_points else None,
-            request.airflow_mode, request.max_mach, request.max_airflow_lbm_per_sec,
-            request.max_fan_diameter_ft, request.sizing, request.limits, request.design_margins)
+        d = request.design
+        try:
+            r = D.evaluate_design(
+                request.design.model_dump(), request.required_thrust_lbf,
+                [gp.model_dump() for gp in request.guarantee_points] if request.guarantee_points else None,
+                request.airflow_mode, request.max_mach, request.max_airflow_lbm_per_sec,
+                request.max_fan_diameter_ft, request.sizing, request.limits, request.design_margins)
+        except ValueError as e:
+            if "non-physical" not in str(e) and "no physical" not in str(e):
+                raise  # bad input: a real tool error
+            # A non-physical candidate is a design result (this corner of the
+            # design space does not work), not a tool failure.
+            r = {"non_physical": True, "meets_all_requirements": False,
+                 "violations": [f"design point: {e}"],
+                 "design": {"pi_c": d.pi_c, "pi_f": d.pi_f, "Tt4_R": d.Tt4, "Tt7_R": d.Tt7, "M0": d.M0,
+                            "altitude_ft": d.altitude_ft},
+                 "advice": "Non-physical: the turbine cannot drive the fan and compressor here. "
+                           "Lower pi_f or pi_c, or raise Tt4."}
         r["rationale"] = request.rationale
         return r
 

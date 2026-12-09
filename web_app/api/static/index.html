@@ -191,7 +191,7 @@ function ingest(e){
 const tn=c=>c.name.replace(/^.*__/,"");
 function derive(){
   const ok=n=>S.calls.filter(c=>tn(c)==n&&c.ok&&c.data);
-  const evals=ok("evaluate_design").map((c,i)=>({i,args:(c.args&&c.args.request)||{},r:c.data}));
+  const evals=ok("evaluate_design").filter(c=>c.data&&c.data.performance).map((c,i)=>({i,args:(c.args&&c.args.request)||{},r:c.data}));
   const sweep=ok("sweep_engine_cycles").pop();
   return{evals,sweep:sweep&&sweep.data,mat:ok("check_material_feasibility"),comp:ok("check_compressor_feasibility"),
     wheel:ok("check_wheel_speed_limit"),sens:ok("run_sensitivity").pop(),unc:ok("run_uncertainty").pop()}
