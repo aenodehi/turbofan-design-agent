@@ -55,7 +55,7 @@ class RequirementsRequest(BaseModel):
         ),
     )
     corrected_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0)
-    limits: Optional[dict] = Field(None, description="Realism limit overrides (see evaluate_design)")
+    limits: Optional[dict] = Field(None, description="Realism limits to check (see evaluate_design); off unless set")
     design_margins: Optional[dict] = Field(None, description="{thrust_pct, sfc_pct} required margins")
 
 
@@ -103,7 +103,7 @@ class EvaluateDesignRequest(BaseModel):
     max_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0, description="Size limit: maximum sea-level static airflow")
     max_fan_diameter_ft: Optional[float] = Field(None, gt=0, description="Size limit: maximum fan tip diameter")
     sizing: Optional[dict] = None
-    limits: Optional[dict] = Field(None, description="Realism limits to override: Tt3_max_R (1700), Pt3_max_psia (600), f_overall_max (0.067), nozzle_area_ratio_max (3.0)")
+    limits: Optional[dict] = Field(None, description="Realism limits to check (off unless set). Keys: Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max; typical values 1700, 600, 0.067, 3.0")
     design_margins: Optional[dict] = Field(None, description="Required margins in percent: {thrust_pct, sfc_pct}. A point passes only if it beats the requirement by this much")
     rationale: Optional[str] = Field(None, description="One sentence: why you are trying this candidate (shown in the iteration log)")
 

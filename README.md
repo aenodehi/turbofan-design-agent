@@ -231,9 +231,9 @@ this repository yet.
   command-line orchestrator; superseded by `evaluate_requirements`).
 - `evaluate_design` — one call that evaluates a candidate completely:
   design-point performance, engine size, station data, mass flows, flowpath,
-  weight, every requirement and size limit, realism limits (compressor exit
-  temperature and pressure, fuel-air ratio, nozzle area ratio), optional
-  thrust/SFC design margins, seven conservation checks, and a list of
+  weight, every requirement and size limit, realism values (compressor exit
+  temperature and pressure, fuel-air ratio, nozzle area ratio; checked only
+  when the run sets limits), optional thrust/SFC design margins, seven conservation checks, and a list of
   violations.
 - `run_uncertainty` — Monte Carlo over component efficiencies and losses with
   the engine size fixed: probability of still meeting every requirement, the
@@ -313,7 +313,7 @@ updates to match. Runs are saved with their requirements and full trace.
 
 ### 6. Design-quality evaluation
 
-`evals/` tests the agent as a designer. Each of 28 cases (easy, tight,
+`evals/` tests the agent as a designer. Each of 29 cases (easy, tight,
 infeasible, size-driven, assumption overrides, limits and margins, a real
 F100-like engine, red team) has a brute-force ground truth over π_c × π_f ×
 Tt4, including the feasible Pareto front. The harness re-evaluates the design

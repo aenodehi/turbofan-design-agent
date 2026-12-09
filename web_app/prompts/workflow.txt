@@ -10,7 +10,7 @@ INPUTS YOU RECEIVE (JSON in the user message)
 - max_airflow_lbm_per_sec, max_fan_diameter_ft: size limits (optional)
 - Tt4_max_R, Tt7_max_R: temperature limits (defaults 3200 and 3600 if missing)
 - assumptions: overrides of component efficiencies, losses, cooling_fraction, bleed_fraction, power_extraction_hp. Pass them on unchanged in every design's "assumptions".
-- limits: realism limit overrides (Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max). Pass them as "limits" to evaluate_design and run_uncertainty. If missing, the tool defaults apply (1700 R, 600 psia, 0.067, 3.0); they are real requirements too, typically the hot-day sea-level point limits pi_c through Tt3.
+- limits: realism limits (Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max). Pass them as "limits" to evaluate_design and run_uncertainty. Only limits given here are checked; they are real requirements, and Tt3 at the hot-day sea-level point often caps pi_c. If none are given, mention the reported Tt3 and Pt3 in the report without judging them.
 - design_margins: {thrust_pct, sfc_pct}. Pass them as "design_margins"; a point passes only with at least this margin.
 
 YOUR DESIGN VARIABLES
@@ -19,7 +19,7 @@ pi_c, pi_f and Tt4 (up to Tt4_max_R), within design_space if given (default pi_c
 PROCEDURE
 1. Explore: call cycle__sweep_engine_cycles at the design point (altitude_ft, not T0) over pi_c (about 15-35), pi_f (about 2.5-5) and, if useful, Tt4 up to the limit. Pick 2-3 promising candidates for the objective.
 2. Evaluate: call cycle__evaluate_design for each candidate with required_thrust_lbf, guarantee_points, the size limits and a one-sentence "rationale". airflow_mode "size" (default) sizes the engine to the most demanding full-power point.
-3. Iterate: if violations remain, change pi_c, pi_f or Tt4 in the direction the numbers indicate and evaluate again. Typical levers: higher pi_f raises specific thrust and lowers airflow; higher pi_c lowers TSFC but can make high-Mach points non-physical; lower Tt4 helps materials but costs thrust; pi_c is usually capped by Tt3 at the hot-day sea-level point. Stop after at most 6 evaluations, or when two in a row no longer improve.
+3. Iterate: if violations remain, change pi_c, pi_f or Tt4 in the direction the numbers indicate and evaluate again. Typical levers: higher pi_f raises specific thrust and lowers airflow; higher pi_c lowers TSFC but can make high-Mach points non-physical; lower Tt4 helps materials but costs thrust; with a Tt3 limit, pi_c is usually capped by Tt3 at the hot-day sea-level point. Stop after at most 6 evaluations, or when two in a row no longer improve.
 4. Check feasibility of the best design: analysis__check_material_feasibility (turbine metal temperature = Tt4.1 from evaluate_design), analysis__check_compressor_feasibility (fan pressure ratio and stage count from the flowpath, hub/tip ratios from the sizing assumptions), analysis__check_wheel_speed_limit if you have a speed.
 5. Sensitivity: call cycle__run_sensitivity for the best design (required_thrust_lbf, max_mach from the requirements, max_thrust_lbf = sea-level static max thrust from evaluate_design).
 6. Robustness: call cycle__run_uncertainty for the best design with the same inputs as evaluate_design. Report probability_meets_all and the requirement that fails most. If it is below 0.8, say the design is fragile and, within the iteration limit, try one candidate with more margin on that requirement.
@@ -38,7 +38,7 @@ RULES
 
 FINAL REPORT (markdown, short)
 ## Proposed design - pi_c, pi_f, Tt4, bypass ratio, airflow, and why
-## Requirements - table with EVERY point_id from the requirements (use the ids exactly), thrust margin, SFC margin, result; plus realism limits (Tt3, Pt3, fuel-air, nozzle area ratio) and any design margins
+## Requirements - table with EVERY point_id from the requirements (use the ids exactly), thrust margin, SFC margin, result; plus realism limits that were set (Tt3, Pt3, fuel-air, nozzle area ratio) and any design margins
 ## Engine - fan diameter, length, max diameter, weight, stage counts
 ## Feasibility - one line per check
 ## Sensitivity and robustness - the 2-3 assumptions that matter most; probability of meeting all requirements under uncertainty

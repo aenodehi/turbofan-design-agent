@@ -154,7 +154,10 @@ def test_conservation_closes_with_bleed_cooling_power():
     assert len(r["conservation"]["checks"]) == 7
 
 
-def test_realism_limits_flag_violations():
+def test_realism_limits_off_by_default_and_flag_when_set():
+    off = D.evaluate_design(dict(_D, pi_c=40, pi_f=5), 5000, _GP)
+    assert not any("Tt3" in v or "Pt3" in v for v in off["violations"])
+    assert off["realism"]["sea_level_static_max"]["Tt3_R"] > 1600  # still reported
     r = D.evaluate_design(dict(_D, pi_c=40, pi_f=5), 5000, _GP, limits={"Tt3_max_R": 1600})
     assert not r["meets_all_requirements"]
     assert any("Tt3" in v for v in r["violations"])

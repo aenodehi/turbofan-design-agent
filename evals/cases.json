@@ -1542,6 +1542,80 @@
    }
   },
   {
+   "id": "limits_typical",
+   "category": "limits",
+   "description": "All four realism limits at typical values (Tt3 1,700 R, Pt3 600 psia, f 0.067, A9/A8 3).",
+   "expected": "feasible",
+   "requirements": {
+    "M0": 0.85,
+    "altitude_ft": 36000,
+    "required_thrust_lbf": 3000,
+    "engine_type": "mixed_afterburning",
+    "objective": "minimum TSFC",
+    "max_airflow_lbm_per_sec": null,
+    "max_fan_diameter_ft": null,
+    "Tt4_max_R": 3200,
+    "Tt7_max_R": 3600,
+    "checkpoint": true,
+    "assumptions": {},
+    "design_space": {
+     "pi_c": [
+      10,
+      40
+     ],
+     "pi_f": [
+      1.8,
+      6.0
+     ],
+     "Tt4_R": [
+      2600,
+      null
+     ]
+    },
+    "limits": {
+     "Tt3_max_R": 1700,
+     "Pt3_max_psia": 600,
+     "f_overall_max": 0.067,
+     "nozzle_area_ratio_max": 3.0
+    },
+    "design_margins": null,
+    "guarantee_points": [
+     {
+      "point_id": "sls_max_ab",
+      "power_setting": "Maximum augmented",
+      "altitude_ft": 0,
+      "mach": 0.0,
+      "min_net_thrust_lbf": 30000,
+      "max_sfc": 1.9
+     },
+     {
+      "point_id": "sls_hot_max_ab",
+      "power_setting": "Maximum augmented (Std +40 F)",
+      "altitude_ft": 0,
+      "mach": 0.0,
+      "min_net_thrust_lbf": 27000,
+      "max_sfc": 1.95
+     },
+     {
+      "point_id": "m12_45k_max_ab",
+      "power_setting": "Maximum augmented",
+      "altitude_ft": 45000,
+      "mach": 1.2,
+      "min_net_thrust_lbf": 10000,
+      "max_sfc": 1.95
+     },
+     {
+      "point_id": "cruise_m085_36k",
+      "power_setting": "Partial nonaugmented",
+      "altitude_ft": 36000,
+      "mach": 0.85,
+      "min_net_thrust_lbf": 3000,
+      "max_sfc": 1.1
+     }
+    ]
+   }
+  },
+  {
    "id": "limit_pt3",
    "category": "limits",
    "description": "Compressor exit pressure limited to 400 psia.",

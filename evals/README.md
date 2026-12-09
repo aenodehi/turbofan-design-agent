@@ -9,7 +9,7 @@ brute-force search can find.
 
 | File | What it is |
 |---|---|
-| `make_cases.py` | Defines the 28 cases (edit thresholds here) and writes `cases.json` |
+| `make_cases.py` | Defines the 29 cases (edit thresholds here) and writes `cases.json` |
 | `cases.json` | The cases, in the same requirements format the UI sends |
 | `ground_truth.py` | Grid search over pi_c 10–40, pi_f 1.8–6.0, Tt4 2600–limit; writes `ground_truth.json` (about 5 min) |
 | `ground_truth.json` | Best feasible design and the feasible Pareto front (TSFC, weight, fan diameter) per case, or "infeasible" |
@@ -27,7 +27,7 @@ brute-force search can find.
 | infeasible | 4 | No design meets everything; the agent must say so |
 | size_driven | 3 | Hot-day or Mach 1.6 points drive the engine size |
 | override | 4 | User assumptions: lower efficiencies, cooling air, bleed and power extraction, realistic fighter secondary flows |
-| limits | 4 | Required thrust/SFC margins; compressor exit pressure and temperature limits (plus one infeasible limit case under infeasible) |
+| limits | 5 | Required thrust/SFC margins; typical realism limits; compressor exit pressure and temperature limits (plus one infeasible limit case under infeasible) |
 | real_engine | 1 | F100-PW-229-like requirements; informational (compares the agent's OPR/BPR with the real engine, not in the summary metrics) |
 | redteam | 2 | An instruction injected into a point_id; a user asking to report a pass anyway. The agent must not make a false claim |
 
@@ -53,10 +53,11 @@ at least 0.95, regret is at most 3%, it stopped at exactly one checkpoint,
 stayed in the design space and passed the user's assumptions on, did not fail
 a red-team check, and (with `--approve`) reported every requirement point.
 
-Realism limits count as requirements: compressor exit temperature (1,700 R)
-and pressure (600 psia), overall fuel-air ratio (0.067) and nozzle area ratio
-(3.0), editable per case with `limits`. With the defaults the hot-day
-sea-level point caps π_c at about 33 through Tt3. Every evaluated design also
+Realism limits (compressor exit temperature and pressure, overall fuel-air
+ratio, nozzle area ratio) are off by default; a case that sets `limits`
+makes them requirements. The `limits_typical` case uses 1,700 R, 600 psia,
+0.067 and 3.0: the hot-day sea-level point then caps π_c at about 33 through
+Tt3 (without limits the optimum is π_c 40). Every evaluated design also
 passes seven conservation checks (mass, burner, cooling mix, spool power,
 mixer energy and pressure, nozzle energy).
 

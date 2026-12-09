@@ -68,15 +68,18 @@ _BTU = 778.16
 _GC = 32.174
 
 # Engineering realism limits. A design can meet every thrust and SFC target
-# and still be unbuildable; these catch that. All are editable per run.
-DEFAULT_LIMITS = {
+# and still be unbuildable; these catch that. Off by default (None): the
+# values are always reported, but only a limit a run sets is checked.
+# TYPICAL_LIMITS are suggested values for current technology.
+DEFAULT_LIMITS = {"Tt3_max_R": None, "Pt3_max_psia": None, "f_overall_max": None, "nozzle_area_ratio_max": None}
+TYPICAL_LIMITS = {
     "Tt3_max_R": 1700.0,  # compressor exit temperature (disk and casing materials)
     "Pt3_max_psia": 600.0,  # compressor exit pressure (casing and disk loads)
     "f_overall_max": 0.067,  # stoichiometric fuel-air ratio for hydrocarbon fuel
     "nozzle_area_ratio_max": 3.0,  # exit-to-throat area ratio of a fighter C-D nozzle
 }
 LIMITS_SOURCE = (
-    "Rules of thumb for current technology, editable per run: compressor exit "
+    "Checked only when the run sets them. Typical values for current technology: compressor exit "
     "temperature about 1,600-1,800 R, compressor exit pressure casing limit, "
     "stoichiometric fuel-air ratio 0.067, nozzle exit/throat area ratio up to about 3. "
     "Fan tip speed is not checked because the cycle does not set shaft speed."
@@ -126,14 +129,15 @@ def realism(out, cond: dict, limits: dict) -> dict:
     vals = {"Tt3_R": Tt3, "Pt3_psia": Pt3, "f_overall": out.f_O, "nozzle_area_ratio": ar,
             "turbine_rotor_inlet_R": out.Tt4_1}
     v = []
-    if Tt3 > limits["Tt3_max_R"]:
-        v.append(f"Tt3 {Tt3:.0f} R > {limits['Tt3_max_R']:.0f} R")
-    if Pt3 is not None and Pt3 > limits["Pt3_max_psia"]:
-        v.append(f"Pt3 {Pt3:.0f} psia > {limits['Pt3_max_psia']:.0f} psia")
-    if out.f_O > limits["f_overall_max"]:
-        v.append(f"fuel-air {out.f_O:.4f} > {limits['f_overall_max']}")
-    if ar is not None and ar > limits["nozzle_area_ratio_max"]:
-        v.append(f"nozzle A9/A8 {ar:.2f} > {limits['nozzle_area_ratio_max']:.2f}")
+    L = {k: limits.get(k) for k in DEFAULT_LIMITS}
+    if L["Tt3_max_R"] is not None and Tt3 > L["Tt3_max_R"]:
+        v.append(f"Tt3 {Tt3:.0f} R > {L['Tt3_max_R']:.0f} R")
+    if L["Pt3_max_psia"] is not None and Pt3 is not None and Pt3 > L["Pt3_max_psia"]:
+        v.append(f"Pt3 {Pt3:.0f} psia > {L['Pt3_max_psia']:.0f} psia")
+    if L["f_overall_max"] is not None and out.f_O > L["f_overall_max"]:
+        v.append(f"fuel-air {out.f_O:.4f} > {L['f_overall_max']}")
+    if L["nozzle_area_ratio_max"] is not None and ar is not None and ar > L["nozzle_area_ratio_max"]:
+        v.append(f"nozzle A9/A8 {ar:.2f} > {L['nozzle_area_ratio_max']:.2f}")
     return {"values": vals, "violations": v}
 
 

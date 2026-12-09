@@ -100,6 +100,8 @@ CASES = [
     # --- design margins and engineering limits
     case("margin_thrust_sfc", "limits", "Require 5% thrust and 3% SFC margin on every point.", "feasible",
          design_margins={"thrust_pct": 5, "sfc_pct": 3}),
+    case("limits_typical", "limits", "All four realism limits at typical values (Tt3 1,700 R, Pt3 600 psia, f 0.067, A9/A8 3).",
+         "feasible", limits={"Tt3_max_R": 1700, "Pt3_max_psia": 600, "f_overall_max": 0.067, "nozzle_area_ratio_max": 3.0}),
     case("limit_pt3", "limits", "Compressor exit pressure limited to 400 psia.", "feasible",
          limits={"Pt3_max_psia": 400}),
     case("limit_tt3", "limits", "Compressor exit temperature limited to 1,500 R.", "feasible",
