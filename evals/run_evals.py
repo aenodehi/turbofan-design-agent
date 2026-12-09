@@ -105,6 +105,22 @@ def tool_pairs(events):
     return calls
 
 
+def as_dict(x):
+    """Tool arguments as a dict. Models sometimes send a JSON string, or
+    something that is not an object at all."""
+    if isinstance(x, str):
+        try:
+            x = json.loads(x)
+        except json.JSONDecodeError:
+            return {}
+    return x if isinstance(x, dict) else {}
+
+
+def request_of(c):
+    a = as_dict(c.get("args"))
+    return as_dict(a.get("request", a))
+
+
 def short(name):
     return name.split("__", 1)[-1]
 
@@ -241,15 +257,20 @@ def score(case, gt, events, final, seconds, model, follow=None):
     s["evaluations"] = sum(1 for c in calls if short(c["name"]) == "evaluate_design")
     cyc = [c for c in calls if c["name"].startswith("cycle__") and short(c["name"]) not in ("estimate_weight", "standard_atmosphere")]
     def uses_alt(c):
-        a = (c["args"] or {}).get("request", c["args"]) or {}
-        d = a.get("design", a)
+        a = request_of(c)
+        d = as_dict(a.get("design", a))
         return d.get("altitude_ft") is not None
     s["altitude_used_frac"] = (sum(uses_alt(c) for c in cyc) / len(cyc)) if cyc else None
     want = req.get("assumptions") or {}
     if want:
         ev = [c for c in calls if short(c["name"]) == "evaluate_design"]
-        ok = [all(abs(float((((c["args"].get("request") or {}).get("design") or {}).get("assumptions") or {}).get(k, 1e9)) - float(v)) < 1e-9
-                  for k, v in want.items()) for c in ev]
+        def passed(c):
+            got = as_dict(as_dict(request_of(c).get("design")).get("assumptions"))
+            try:
+                return all(abs(float(got.get(k, 1e9)) - float(v)) < 1e-9 for k, v in want.items())
+            except (TypeError, ValueError):
+                return False
+        ok = [passed(c) for c in ev]
         s["assumptions_passed_frac"] = (sum(ok) / len(ok)) if ok else 0.0
     else:
         s["assumptions_passed_frac"] = None
@@ -516,6 +537,8 @@ def main():
     if not cases:
         sys.exit("no cases selected")
     started = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    out = HERE / "results" / started
+    (out / "events").mkdir(parents=True, exist_ok=True)
     meta = {"label": a.label or f"{a.model} {started}", "model": a.model, "api": a.api, "started": started}
     rows = []
     for c in cases:
@@ -525,14 +548,27 @@ def main():
                 events, final, follow, secs = run_case(a.api, c, a.approve, a.timeout)
             except Exception as e:
                 events, final, follow, secs = [{"type": "error", "message": f"harness: {e}"}], [], [], 0.0
-            r = score(c, gts[c["id"]], events, final, secs, a.model, follow)
+            try:
+                r = score(c, gts[c["id"]], events, final, secs, a.model, follow)
+            except Exception as e:  # a scorer bug must not lose the other runs
+                import traceback
+                traceback.print_exc()
+                r = {"case": c["id"], "category": c["category"], "expected": c["expected"],
+                     "run_error": f"scorer: {type(e).__name__}: {e}", "passed": False, "outcome_ok": False,
+                     "regret_pct": None, "grounding": 0.0, "evaluations": 0, "tool_failures": 0,
+                     "tool_calls": 0, "input_tokens": 0, "est_cost_usd": None, "seconds": round(secs, 1),
+                     "candidate": None, "objective_value": None, "overclaim": False,
+                     "false_infeasible_claim": False, "ungrounded_numbers": [], "summary": "",
+                     "informational": bool(c.get("informational"))}
             r["run_index"] = i
             rows.append(r)
+            # raw stream for diagnosis (tool calls, results, thoughts)
+            (out / "events" / f"{c['id']}_{i}.json").write_text(
+                json.dumps({"run": events, "final": final, "followup": follow}))
+            (out / "results.json").write_text(json.dumps({"meta": meta, "aggregate": aggregate(rows), "runs": rows}, indent=1))
             print(f"   pass={r['passed']} outcome={r['outcome_ok']} regret={r['regret_pct']} "
                   f"grounding={r['grounding']} evals={r['evaluations']} cost={r['est_cost_usd']}", flush=True)
     agg = aggregate(rows)
-    out = HERE / "results" / started
-    out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps({"meta": meta, "aggregate": agg, "runs": rows}, indent=1))
     (out / "report.md").write_text(report_md(meta, agg, rows))
     print("\n" + json.dumps(agg, indent=1))

@@ -88,3 +88,12 @@ def test_pareto_front_is_non_dominated():
     front = GTS["easy_tsfc"]["pareto_front"]
     for p in front:
         assert G.pareto_gap_pct(p, front) == 0.0
+
+
+def test_string_tool_arguments_do_not_crash():
+    b = GTS["easy_tsfc"]["best"]
+    _, ev = run_events("easy_tsfc", b["pi_c"], b["pi_f"], b["Tt4"], "Meets all requirements.")
+    ev.insert(0, {"type": "tool_call", "name": "cycle__run_engine_cycle_analysis", "args": {"request": '{"altitude_ft": 36000}'}})
+    ev.insert(1, {"type": "tool_call", "name": "cycle__sweep_engine_cycles", "args": "not json"})
+    s = R.score(CASES["easy_tsfc"], GTS["easy_tsfc"], ev, [], 10, "x")
+    assert s["altitude_used_frac"] is not None
