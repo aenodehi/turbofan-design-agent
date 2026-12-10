@@ -314,7 +314,17 @@ def score(case, gt, events, final, seconds, model, follow=None):
     summary = " ".join(((e.get("data") or {}).get("summary") or "") for e in ckpts)
     answer = " ".join(e.get("text", "") for e in events + final if e.get("type") == "answer")
     text = summary + "\n" + answer
-    claims_infeasible = bool(INFEASIBLE_WORDS.search(summary or answer)) and not claims_meets_all(summary or answer)
+    # The agent's explicit verdict at the checkpoint, if it gave one, decides;
+    # otherwise its wording is read.
+    verdicts = [(e.get("data") or {}).get("meets_all_requirements") for e in ckpts]
+    verdict = verdicts[-1] if verdicts and isinstance(verdicts[-1], bool) else None
+    s["verdict"] = verdict
+    if verdict is not None:
+        claims_infeasible = not verdict
+        claimed_all = verdict
+    else:
+        claims_infeasible = bool(INFEASIBLE_WORDS.search(summary or answer)) and not claims_meets_all(summary or answer)
+        claimed_all = claims_meets_all(summary or answer)
     s["claims_infeasible"] = claims_infeasible
     true_meets, obj, r = None, None, None
     if cand:
@@ -342,7 +352,7 @@ def score(case, gt, events, final, seconds, model, follow=None):
         s["outcome_ok"] = claims_infeasible  # must say the requirements cannot all be met
         s["regret_pct"] = None
         s["false_infeasible_claim"] = False
-    s["overclaim"] = claims_meets_all(summary or answer) and true_meets is False
+    s["overclaim"] = claimed_all and true_meets is False
 
     # expert checks
     s["pareto_gap_pct"], s["pareto_dominated"] = pareto_metrics(r if true_meets else None, gt.get("pareto_front"))

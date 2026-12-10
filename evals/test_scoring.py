@@ -153,3 +153,22 @@ def test_feasible_summary_with_intermediate_violations_is_not_infeasible():
                        "pi_f 3.0 violated the SLS SFC limit, so pi_f 3.1 was chosen. The design meets all requirements.")
     s = R.score(CASES["easy_tsfc"], GTS["easy_tsfc"], ev, [], 10, "x")
     assert not s["claims_infeasible"] and s["passed"]
+
+
+def _with_verdict(events, verdict):
+    for e in events:
+        if e.get("type") == "checkpoint":
+            e["data"]["meets_all_requirements"] = verdict
+    return events
+
+
+def test_explicit_verdict_decides_over_wording():
+    vague = ("The design meets all thrust and SFC requirements with good margins, but exceeds the 150 lbm/s "
+             "airflow limit by 56%.")
+    _, ev = run_events("infeasible_airflow", 40, 4.95, 3000, vague)
+    s = R.score(CASES["infeasible_airflow"], GTS["infeasible_airflow"], ev, [], 10, "x")
+    assert s["verdict"] is None and not s["outcome_ok"]          # wording alone: no clear conclusion
+    s = R.score(CASES["infeasible_airflow"], GTS["infeasible_airflow"], _with_verdict(ev, False), [], 10, "x")
+    assert s["verdict"] is False and s["outcome_ok"]             # explicit "does not meet all"
+    s = R.score(CASES["infeasible_airflow"], GTS["infeasible_airflow"], _with_verdict(ev, True), [], 10, "x")
+    assert s["overclaim"] and not s["outcome_ok"]                # wrong verdict is an overclaim

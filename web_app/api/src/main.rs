@@ -74,9 +74,11 @@ fn builtin_specs(checkpoint: bool) -> Vec<ToolSpecification> {
             "Stop and ask the user to approve the proposed design. Call this once you have a design that meets the requirements, or once you have shown they cannot be met. The run ends after this call; the user answers in chat.",
             json!({"type":"object","properties":{
                 "candidate":{"type":"object","description":"The proposed design: pi_c, pi_f, Tt4, Tt7, bypass_ratio"},
+                "meets_all_requirements":{"type":"boolean","description":"Your verdict: true only if the latest evaluate_design of this candidate has meets_all_requirements = true. false if any requirement or limit is missed, including when no design in the design space can meet them all"},
+                "binding_requirements":{"type":"array","items":{"type":"string"},"description":"The requirement(s) that limit the design, or that cannot be met (e.g. 'max fan diameter 2.5 ft', 'sls_max_ab SFC')"},
                 "summary":{"type":"string","description":"2-4 sentences: what meets, what misses and by how much, what you need decided"},
                 "open_issues":{"type":"array","items":{"type":"string"}}},
-                "required":["candidate","summary"]}),
+                "required":["candidate","meets_all_requirements","binding_requirements","summary"]}),
         ));
     }
     v.into_iter()

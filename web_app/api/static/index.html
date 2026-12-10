@@ -228,6 +228,7 @@ function render(){
   const D=derive(),el=$("sum"),ch=chosen(D);let h="";
   if(S.ckpt){const c=S.ckpt.candidate||{};
     h+=`<section class="card banner ${S.approved?"done":""}" style="margin-bottom:12px"><div style="flex:1 1 380px"><h2 style="margin:0 0 4px;font-size:16px">${S.approved?"Approved":"Proposed"} design: π_c ${esc(c.pi_c)}, π_f ${esc(c.pi_f)}, Tt4 ${esc(c.Tt4)} °R${c.bypass_ratio!=null?", α "+num(c.bypass_ratio,2):""}</h2>
+${S.ckpt.meets_all_requirements===true?`<p style="margin:0 0 6px"><span class="pill p-ok">Meets all requirements</span>${(S.ckpt.binding_requirements||[]).length?` <span class="small">binding: ${esc(S.ckpt.binding_requirements.join(", "))}</span>`:""}</p>`:S.ckpt.meets_all_requirements===false?`<p style="margin:0 0 6px"><span class="pill p-bad">Does not meet all requirements</span>${(S.ckpt.binding_requirements||[]).length?` <span class="small">missed: ${esc(S.ckpt.binding_requirements.join(", "))}</span>`:""}</p>`:""}
 <p style="margin:0;font-size:13px">${esc(S.ckpt.summary||"")}</p>${(S.ckpt.open_issues||[]).length?`<ul class="small" style="margin:6px 0 0;padding-left:18px">${S.ckpt.open_issues.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}</div>
 ${S.approved?"":`<div class="row"><button class="ok" id="approve">Approve design</button><button id="more">Keep iterating</button></div>`}</section>`}
   if(!ch){el.innerHTML=h+(S.calls.length?'<p class="mut">No evaluated design yet. The Trace tab shows progress.</p>':'<p class="mut">Enter the requirements and press Design engine.</p>');bind();return}
