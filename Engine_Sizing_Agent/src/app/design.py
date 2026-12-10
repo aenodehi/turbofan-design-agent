@@ -103,6 +103,38 @@ def assumptions_with(overrides: dict | None) -> dict:
     return a
 
 
+_SPACE_KEYS = {"pi_c": "pi_c", "pi_f": "pi_f", "Tt4_R": "Tt4", "Tt4": "Tt4"}
+
+
+def design_space_violations(design: dict, space: dict | None) -> list[str]:
+    """Bounds the user set for the design variables, e.g.
+    {"pi_c": [10, 40], "pi_f": [1.8, 6.0], "Tt4_R": [2600, null]}. A null
+    bound is open. Checked only when given."""
+    out = []
+    for key, var in _SPACE_KEYS.items():
+        b = (space or {}).get(key)
+        if not b or design.get(var) is None:
+            continue
+        lo, hi = (list(b) + [None, None])[:2]
+        x = float(design[var])
+        if (lo is not None and x < float(lo) - 1e-9) or (hi is not None and x > float(hi) + 1e-9):
+            out.append(f"{var} {x:g} outside design space {lo if lo is not None else '-'}-{hi if hi is not None else '-'}")
+    return out
+
+
+def _clamp_range(r: list[float], space: dict | None, key: str) -> list[float]:
+    b = (space or {}).get(key) or (space or {}).get("Tt4" if key == "Tt4_R" else key)
+    if not b:
+        return list(r)
+    lo, hi = (list(b) + [None, None])[:2]
+    a, c = r[0], r[1]
+    if lo is not None:
+        a, c = max(a, float(lo)), max(c, float(lo))
+    if hi is not None:
+        a, c = min(a, float(hi)), min(c, float(hi))
+    return [a, c]
+
+
 def limits_with(overrides: dict | None) -> dict:
     lim = dict(DEFAULT_LIMITS)
     for k, v in (overrides or {}).items():
@@ -680,7 +712,7 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                     max_mach: float | None = None, max_airflow: float | None = None,
                     max_fan_diameter_ft: float | None = None, sizing: dict | None = None,
                     limits: dict | None = None, margins: dict | None = None,
-                    corrected_airflow: float | None = None) -> dict:
+                    corrected_airflow: float | None = None, design_space: dict | None = None) -> dict:
     """Evaluate one candidate completely. With corrected_airflow the engine
     size is fixed (used by the uncertainty analysis) instead of sized."""
     a = assumptions_with(design.get("assumptions"))
@@ -766,6 +798,8 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                 violations.append(f"{p['point_id']}: SFC {p['sfc_margin_pct']:.1f}%")
             for v in p.get("realism_violations") or []:
                 violations.append(f"{p['point_id']}: {v}")
+    for v in design_space_violations(design, design_space):
+        violations.append(f"design point: {v}")
     if not cons["all_ok"]:
         violations.append("conservation check failed: " + ", ".join(c["check"] for c in cons["checks"] if not c["ok"]))
     if max_airflow and sls_airflow > max_airflow:
@@ -802,6 +836,7 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                     "sea_level_static_max": sls_realism["values"]},
         "conservation": cons,
         "required_margins_pct": {"thrust": m_thrust, "sfc": float((margins or {}).get("sfc_pct") or 0.0)},
+        "design_space": design_space,
         "meets_all_requirements": not violations,
         "violations": violations,
         "assumptions_used": a,
@@ -903,16 +938,25 @@ def constraint_map(design: dict, pi_c_range: list[float], pi_f_range: list[float
                    guarantee_points: list[dict] | None, objective: str = "minimum TSFC",
                    Tt4_values: list[float] | None = None, max_mach: float | None = None,
                    max_airflow: float | None = None, max_fan_diameter_ft: float | None = None,
-                   limits: dict | None = None, margins: dict | None = None) -> dict:
+                   limits: dict | None = None, margins: dict | None = None,
+                   design_space: dict | None = None) -> dict:
     """Constraint carpet plot: every requirement checked at every grid point.
 
     The designer's standard picture: which (pi_c, pi_f, Tt4) combinations
     meet everything, which requirement binds where, and the best feasible
     point for the objective. Grid points are coarse; refine the best one
     with evaluate_design."""
+    # keep the map inside the user's design space
+    req_ranges = (list(pi_c_range), list(pi_f_range))
+    pi_c_range = _clamp_range(pi_c_range, design_space, "pi_c")
+    pi_f_range = _clamp_range(pi_f_range, design_space, "pi_f")
+    clamped = (pi_c_range, pi_f_range) != req_ranges
     pcs = _grid(pi_c_range[0], pi_c_range[1], n_pi_c, 2)
     pfs = _grid(pi_f_range[0], pi_f_range[1], n_pi_f, 3)
     t4s = Tt4_values or [design["Tt4"]]
+    if design_space:
+        lo, hi = _clamp_range([min(t4s), max(t4s)], design_space, "Tt4_R")
+        t4s = sorted({min(max(t, lo), hi) for t in t4s})
     if len(pcs) * len(pfs) * len(t4s) > 400:
         raise ValueError("at most 400 grid points; reduce n_pi_c, n_pi_f or Tt4_values")
     rows, best = [], None
@@ -953,6 +997,8 @@ def constraint_map(design: dict, pi_c_range: list[float], pi_f_range: list[float
         "columns": ["Tt4_R", "pi_c", "pi_f", "result", "objective_value", "bypass_ratio"],
         "rows": rows,
         "n_points": len(rows), "n_feasible": n_ok,
+        "ranges_used": {"pi_c": pi_c_range, "pi_f": pi_f_range, "Tt4_R": t4s},
+        "clamped_to_design_space": clamped,
         "best_feasible_on_grid": best,
         "next_step": ("Refine around best_feasible_on_grid with evaluate_design: move toward the "
                       "neighbouring infeasible point and bisect until the tightest requirement is "

@@ -105,6 +105,7 @@ class EvaluateDesignRequest(BaseModel):
     sizing: Optional[dict] = None
     limits: Optional[dict] = Field(None, description="Realism limits to check (off unless set). Keys: Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max; typical values 1700, 600, 0.067, 3.0")
     design_margins: Optional[dict] = Field(None, description="Required margins in percent: {thrust_pct, sfc_pct}. A point passes only if it beats the requirement by this much")
+    design_space: Optional[dict] = Field(None, description="Bounds from the requirements, e.g. {\"pi_c\": [10, 40], \"pi_f\": [1.8, 6.0], \"Tt4_R\": [2600, null]}; designs outside are violations. Pass it whenever the requirements give it")
     rationale: Optional[str] = Field(None, description="One sentence: why you are trying this candidate (shown in the iteration log)")
 
 
@@ -149,3 +150,4 @@ class ConstraintMapRequest(BaseModel):
     max_fan_diameter_ft: Optional[float] = Field(None, gt=0)
     limits: Optional[dict] = None
     design_margins: Optional[dict] = None
+    design_space: Optional[dict] = Field(None, description="Bounds from the requirements, e.g. {\"pi_c\": [10, 40], \"pi_f\": [1.8, 6.0], \"Tt4_R\": [2600, null]}; the map stays inside it. Pass it whenever the requirements give it")

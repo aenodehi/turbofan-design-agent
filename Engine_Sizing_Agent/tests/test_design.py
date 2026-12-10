@@ -199,3 +199,16 @@ def test_constraint_map_finds_feasible_region_and_best_point():
     assert all(row[4] >= b["objective"] - 1e-9 for row in feas)
     with pytest.raises(ValueError):
         D.constraint_map(_D, [10, 40], [1.8, 6.0], 25, 25, 5000, _GP, Tt4_values=[3000, 3100])
+
+
+def test_design_space_is_enforced_when_given():
+    space = {"pi_c": [10, 40], "pi_f": [1.8, 6.0], "Tt4_R": [2600, None]}
+    out = D.evaluate_design(dict(_D, pi_c=45, pi_f=3.4), 5000, _GP, design_space=space)
+    assert not out["meets_all_requirements"]
+    assert any("pi_c 45 outside design space 10-40" in v for v in out["violations"])
+    ok = D.evaluate_design(dict(_D, pi_c=40, pi_f=3.4), 5000, _GP, design_space=space)
+    assert not any("design space" in v for v in ok["violations"])
+    free = D.evaluate_design(dict(_D, pi_c=45, pi_f=3.4), 5000, _GP)  # no space given: not checked
+    assert not any("design space" in v for v in free["violations"])
+    m = D.constraint_map(_D, [10, 50], [1.8, 6.0], 5, 3, 5000, _GP, design_space=space)
+    assert m["clamped_to_design_space"] and max(r[1] for r in m["rows"]) == 40

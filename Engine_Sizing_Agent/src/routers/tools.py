@@ -264,7 +264,8 @@ def register_tools(mcp):
                 request.design.model_dump(), request.required_thrust_lbf,
                 [gp.model_dump() for gp in request.guarantee_points] if request.guarantee_points else None,
                 request.airflow_mode, request.max_mach, request.max_airflow_lbm_per_sec,
-                request.max_fan_diameter_ft, request.sizing, request.limits, request.design_margins)
+                request.max_fan_diameter_ft, request.sizing, request.limits, request.design_margins,
+                design_space=request.design_space)
         except ValueError as e:
             if "non-physical" not in str(e) and "no physical" not in str(e):
                 raise  # bad input: a real tool error
@@ -295,7 +296,7 @@ def register_tools(mcp):
                 request.n_pi_c, request.n_pi_f, request.required_thrust_lbf,
                 [gp.model_dump() for gp in request.guarantee_points] if request.guarantee_points else None,
                 request.objective, request.Tt4_values, request.max_mach, request.max_airflow_lbm_per_sec,
-                request.max_fan_diameter_ft, request.limits, request.design_margins)
+                request.max_fan_diameter_ft, request.limits, request.design_margins, request.design_space)
         except ValueError as e:
             return {"error": str(e)}
 
