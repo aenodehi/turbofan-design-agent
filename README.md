@@ -21,6 +21,15 @@ examples, and every design limit used for feasibility checks is transcribed
 from a cited table. The LLM does orchestration, trade-off reasoning and
 synthesis — **it does not compute the physics**.
 
+![Architecture: browser UI, Rust agent API on Bedrock, two MCP tool servers, evaluation and observability](docs/architecture.png)
+
+*Architecture of the agentic version. Editable source:
+[`docs/ProjectDiagram-agentic.drawio`](docs/ProjectDiagram-agentic.drawio)
+(open in [draw.io](https://app.diagrams.net)); vector copy:
+[`docs/architecture.svg`](docs/architecture.svg). The original course
+version is in [`docs/architecture-v1.png`](docs/architecture-v1.png)
+([`.drawio`](docs/ProjectDiagram-v1.drawio)).*
+
 ---
 
 ## What problem this solves
@@ -52,7 +61,7 @@ deliberately honest about the fidelity of its own answers.
           sensitivity, atmosphere
 ```
 
-`docs/ProjectDiagram-agentic.drawio` has the full diagram. The original
+The full diagram is at the top of this README. The original
 command-line orchestrator on Gemini is still in `Engine_Orchestrator/` and
 works with the same servers:
 
