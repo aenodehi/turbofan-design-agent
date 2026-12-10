@@ -16,8 +16,8 @@ class CompressorCheckRequest(BaseModel):
         None, gt=1.0, description="Fan or LPC total pressure ratio"
     )
     fan_stages: Optional[int] = Field(
-        None, ge=1, le=3,
-        description="Number of fan stages (1-3). Table 9-6 tabulates these only.",
+        None, ge=1, le=10,
+        description="Number of fan stages. Table 9-6 tabulates 1-3; more is reported as outside the tabulated range.",
     )
     fan_tip_speed_ft_per_sec: Optional[float] = Field(
         None, gt=0, description="Fan blade tip speed, ft/sec"

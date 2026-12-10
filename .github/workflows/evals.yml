@@ -1,0 +1,108 @@
+# Deploy a branch to the EC2 instance and run the agent evals there.
+#
+# Runs on a self-hosted runner on the instance (label: turbofan-ec2), so it
+# uses the instance role for Bedrock and the real MCP servers. It costs
+# Bedrock tokens, so it never runs on every push:
+#   - Actions tab -> "Agent evals" -> Run workflow (pick branch, category)
+#   - or add the label "run-evals" to a pull request
+# Results: a PR comment (report + diagnosis) and an artifact with results.json.
+# Nothing here merges anything.
+name: Agent evals
+
+on:
+  workflow_dispatch:
+    inputs:
+      category:
+        description: "Case category (blank = all): easy, tight, infeasible, size_driven, override, limits, real_engine, redteam"
+        required: false
+        default: "easy"
+      repeat:
+        description: "Runs per case"
+        required: false
+        default: "1"
+      approve:
+        description: "Approve at the checkpoint and score the final report (traceability)"
+        type: boolean
+        default: false
+      deploy:
+        description: "Deploy this branch to the instance first"
+        type: boolean
+        default: true
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: turbofan-evals   # one deploy/eval at a time on the instance
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  evals:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-evals'
+    runs-on: [self-hosted, turbofan-ec2]
+    timeout-minutes: 240
+    env:
+      APP_DIR: ${{ vars.TURBOFAN_APP_DIR || '/root/turbofan-app' }}
+      TURBOFAN_API: http://127.0.0.1:8081
+      CATEGORY: ${{ github.event.inputs.category || 'easy' }}
+      REPEAT: ${{ github.event.inputs.repeat || '1' }}
+      APPROVE: ${{ github.event.inputs.approve || 'false' }}
+      DEPLOY: ${{ github.event.inputs.deploy || 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests (physics + scorer)
+        run: |
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip -q install pytest
+          .ci-venv/bin/python -m pytest -q Engine_Sizing_Agent/tests evals/test_scoring.py
+
+      - name: Real-engine validation (tools, not the agent)
+        run: python3 evals/validate_engines.py --json validate_engines.json | tee validate_engines.txt
+
+      - name: Deploy to the instance
+        if: env.DEPLOY == 'true'
+        run: scripts/deploy_to_instance.sh
+
+      - name: Model in use
+        id: model
+        run: |
+          m=$(cd "$APP_DIR" && docker compose exec -T api printenv BEDROCK_MODEL 2>/dev/null || true)
+          echo "model=${m:-us.anthropic.claude-sonnet-4-6}" >> "$GITHUB_OUTPUT"
+
+      - name: Run evals
+        run: |
+          args="--api $TURBOFAN_API --repeat $REPEAT --model ${{ steps.model.outputs.model }} --label ${GITHUB_REF_NAME}-${GITHUB_SHA::7}"
+          [ -n "$CATEGORY" ] && args="$args --category $CATEGORY"
+          [ "$APPROVE" = "true" ] && args="$args --approve"
+          python3 evals/run_evals.py $args
+          d=$(ls -d evals/results/*/ | sort | tail -1)
+          python3 evals/diagnose.py "$d"
+          echo "RESULTS_DIR=$d" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results-${{ github.run_id }}
+          path: |
+            ${{ env.RESULTS_DIR }}
+            validate_engines.*
+
+      - name: Comment on the pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const dir = process.env.RESULTS_DIR;
+            const cut = (s, n) => s.length > n ? s.slice(0, n) + '\n…(truncated, see artifact)' : s;
+            const body = [
+              `### Agent evals: \`${process.env.CATEGORY || 'all'}\` on ${context.sha.slice(0, 7)}`,
+              cut(fs.readFileSync(dir + 'report.md', 'utf8'), 40000),
+              '<details><summary>Diagnosis</summary>\n\n' + cut(fs.readFileSync(dir + 'diagnosis.md', 'utf8'), 15000) + '\n</details>',
+              '<details><summary>Real-engine validation</summary>\n\n```\n' + fs.readFileSync('validate_engines.txt', 'utf8') + '```\n</details>',
+            ].join('\n\n');
+            await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });

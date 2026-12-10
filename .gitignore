@@ -39,3 +39,7 @@ eval_results*.json
 .nvimlog
 *_01.py
 Engine_Orchestrator/test_*.py
+evals/results/
+__pycache__/
+web_app/api/target/
+.ci-venv/

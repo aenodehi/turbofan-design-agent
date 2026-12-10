@@ -14,7 +14,7 @@ def _linspace(lo: float, hi: float, n: int) -> List[float]:
 
 def sweep_cycles(
     M0: float,
-    T0: float,
+    T0: Optional[float],
     Tt4: float,
     Tt7: float,
     pi_c: float,
@@ -24,86 +24,59 @@ def sweep_cycles(
     pi_c_range: Optional[List[float]],
     pi_f_range: Optional[List[float]],
     n_points: int,
+    Tt4_range: Optional[List[float]] = None,
+    altitude_ft: Optional[float] = None,
+    delta_T_F: float = 0.0,
+    assumptions: Optional[dict] = None,
 ):
     """Run a parametric sweep, returning one result per grid point.
 
     Follows Mattingly's baseline-plus-sweep pattern: hold everything at
     the baseline, vary only the requested design choice(s).
     """
+    from .design import assumptions_with, cycle, resolve_condition
+
+    a = assumptions_with(dict(assumptions or {}, M6=M6))
+    cond = resolve_condition(M0, altitude_ft, T0, delta_T_F)
     pi_c_values = (
         _linspace(pi_c_range[0], pi_c_range[1], n_points) if pi_c_range else [pi_c]
     )
     pi_f_values = (
         _linspace(pi_f_range[0], pi_f_range[1], n_points) if pi_f_range else [pi_f]
     )
+    Tt4_values = (
+        _linspace(Tt4_range[0], Tt4_range[1], n_points) if Tt4_range else [Tt4]
+    )
 
-    swept = []
-    if pi_c_range:
-        swept.append("pi_c")
-    if pi_f_range:
-        swept.append("pi_f")
+    swept = [n for n, r in (("pi_c", pi_c_range), ("pi_f", pi_f_range), ("Tt4", Tt4_range)) if r]
 
     results = []
     idx = 1
-    for pc in pi_c_values:
-        for pf in pi_f_values:
-            try:
-                out = run_on_design_cycle(
-                    CycleInputs(
-                        M0=M0,
-                        T0=T0,
-                        gamma_c=1.4,
-                        cp_c=0.240,
-                        gamma_t=1.3,
-                        cp_t=0.295,
-                        h_PR=18400.0,
-                        gamma_AB=1.3,
-                        cp_AB=0.295,
-                        pi_d_max=0.98,
-                        pi_b=0.96,
-                        pi_AB=0.94,
-                        pi_M_max=0.98,
-                        pi_n=0.98,
-                        e_c=0.90,
-                        e_f=0.89,
-                        e_t=0.91,
-                        eta_b=0.99,
-                        eta_AB=0.95,
-                        eta_m=0.99,
-                        P0_over_P9=1.0,
-                        Tt4=Tt4,
-                        Tt7=Tt7,
-                        pi_c=pc,
-                        pi_f=pf,
-                        M6=M6,
-                        afterburner_on=afterburner_on,
-                    )
+    for t4 in Tt4_values:
+        for pc in pi_c_values:
+            for pf in pi_f_values:
+                try:
+                    out = cycle(cond, t4, Tt7, pc, pf, afterburner_on, a)
+                except (ValueError, ZeroDivisionError, TypeError):
+                    # A grid point can be physically infeasible (e.g. the
+                    # power balance yields a negative bypass ratio, or the
+                    # mixer solution goes complex). Skip it rather than
+                    # fabricating a result -- the caller sees fewer
+                    # candidates, which is honest.
+                    continue
+                results.append(
+                    {
+                        "candidate_id": f"c{idx}",
+                        "pi_c": pc,
+                        "pi_f": pf,
+                        "Tt4": t4,
+                        "specific_thrust": out.F_over_m0,
+                        "tsfc": out.S,
+                        "bypass_ratio": out.alpha,
+                        "overall_efficiency": out.eta_O,
+                    }
                 )
-            except (ValueError, ZeroDivisionError):
-                # A grid point can be physically infeasible (e.g. the
-                # power balance yields a negative bypass ratio, or the
-                # mixer solution goes complex). Skip it rather than
-                # fabricating a result -- the caller sees fewer
-                # candidates, which is honest.
-                continue
-
-            # Reject non-physical solutions that did not raise
-            if out.alpha <= 0 or not (0 < out.eta_O < 1):
-                continue
-
-            results.append(
-                {
-                    "candidate_id": f"c{idx}",
-                    "pi_c": pc,
-                    "pi_f": pf,
-                    "Tt4": Tt4,
-                    "specific_thrust": out.F_over_m0,
-                    "tsfc": out.S,
-                    "bypass_ratio": out.alpha,
-                    "overall_efficiency": out.eta_O,
-                }
-            )
-            idx += 1
+                idx += 1
 
     return results, swept
 

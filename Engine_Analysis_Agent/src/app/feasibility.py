@@ -107,9 +107,10 @@ def check_compressor_design(
                     "parameter": "fan pressure ratio",
                     "value": fan_pressure_ratio,
                     "range_low": None, "range_high": None,
-                    "status": "not_checked",
-                    "message": f"Table 9-6 tabulates 1-3 stage fans only; "
-                               f"{fan_stages} stages given.",
+                    "status": "above_range",
+                    "message": f"A {fan_stages}-stage fan is beyond Table 9-6 (1-3 stages, fan "
+                               f"pressure ratio up to 4.5); fighter fans are usually 2-3 stages. "
+                               f"Review fan pressure ratio {fan_pressure_ratio:g}.",
                     "source": src,
                 })
 

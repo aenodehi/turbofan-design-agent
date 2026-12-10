@@ -5,7 +5,9 @@ the LLM sees field descriptions and constraints, and invalid values are
 rejected before reaching the physics code.
 """
 
-from pydantic import BaseModel, Field
+from typing import List, Optional
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class CycleAnalysisRequest(BaseModel):
@@ -17,7 +19,13 @@ class CycleAnalysisRequest(BaseModel):
 
     # --- Flight conditions ---
     M0: float = Field(..., ge=0.0, le=3.0, description="Flight Mach number")
-    T0: float = Field(..., gt=0.0, description="Ambient static temperature, degrees Rankine")
+    T0: Optional[float] = Field(None, gt=0.0, description="Ambient static temperature, deg R. Omit when altitude_ft is given")
+    altitude_ft: Optional[float] = Field(None, ge=-1000, le=155000, description="Pressure altitude, ft; T0 and P0 then come from the standard atmosphere")
+    delta_T_F: float = Field(0.0, description="Temperature offset from standard day, deg F (e.g. 40 for a hot day)")
+
+    # --- Engine size (optional; enables absolute station data) ---
+    required_thrust_lbf: Optional[float] = Field(None, gt=0, description="Net thrust needed at this condition; sets airflow = thrust / specific thrust")
+    airflow_lbm_per_sec: Optional[float] = Field(None, gt=0, description="Engine inlet airflow, lbm/s (alternative to required_thrust_lbf)")
 
     # --- Design limits ---
     Tt4: float = Field(..., gt=0.0, description="Burner exit total temperature, deg R")
@@ -52,6 +60,17 @@ class CycleAnalysisRequest(BaseModel):
     cp_AB: float = Field(0.295, gt=0.0, description="Specific heat, afterburner, Btu/(lbm*R)")
     h_PR: float = Field(18400.0, gt=0.0, description="Fuel heating value, Btu/lbm")
 
+    # --- Secondary flows ---
+    bleed_fraction: float = Field(0.0, ge=0.0, lt=0.5, description="Customer bleed, fraction of core air taken at compressor exit")
+    cooling_fraction: float = Field(0.0, ge=0.0, lt=0.5, description="Turbine cooling air, fraction of core air; bypasses the burner and re-mixes at turbine inlet")
+    power_extraction_hp: float = Field(0.0, ge=0.0, description="Shaft power extraction, hp (needs airflow or required thrust)")
+
+    @model_validator(mode="after")
+    def _need_condition(self):
+        if self.T0 is None and self.altitude_ft is None:
+            raise ValueError("give altitude_ft (preferred) or T0")
+        return self
+
 
 class CycleAnalysisResult(BaseModel):
     """On-design cycle performance results."""
@@ -69,11 +88,22 @@ class CycleAnalysisResult(BaseModel):
     turbine_efficiency: float = Field(..., description="eta_t (isentropic)")
     mixer_bypass_mach: float = Field(..., description="M16, bypass stream at mixer")
     mixer_exit_mach: float = Field(..., description="M6A, mixed stream")
+    T0_R: Optional[float] = Field(None, description="Ambient temperature used, deg R")
+    P0_psia: Optional[float] = Field(None, description="Ambient pressure used, psia (None if only T0 was given)")
+    turbine_rotor_inlet_temperature_R: Optional[float] = Field(None, description="Tt4.1 after cooling air mixes in")
+    nozzle_exit_mach: Optional[float] = None
+    jet_velocity_ft_per_sec: Optional[float] = None
+    airflow_lbm_per_sec: Optional[float] = None
+    net_thrust_lbf: Optional[float] = None
+    fuel_flow_lbm_per_sec: Optional[float] = None
+    mass_flows_lbm_per_sec: Optional[dict] = Field(None, description="core, bypass, fuel_main, fuel_afterburner, bleed, cooling, exit")
+    stations: Optional[List[dict]] = Field(None, description="Tt (R), Pt (psia), mass flow, Mach and area (ft2) at each station")
 
     method_note: str = Field(
         default=(
-            "Conceptual-design fidelity. Single-spool, constant specific heats, "
-            "no bleed/cooling/power extraction. Method: Mattingly, 'Elements of "
+            "Conceptual-design fidelity. Single-spool, constant specific heats; "
+            "bleed, turbine cooling air and power extraction modelled as simple "
+            "mass and energy balances. Method: Mattingly, 'Elements of "
             "Gas Turbine Propulsion', Sec. 7-6, Eqs. (7-95a)-(7-95ax). "
             "Results are preliminary estimates requiring expert validation, "
             "not certified engineering data."

@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turbofan Design Agent</title>
+<script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--fg:#111827;--mut:#5b6472;--bd:#e3e6eb;--card:#f8f9fb;--ok:#166534;--bad:#991b1b;--warn:#9a3412;--acc:#1d4ed8;--okbg:#ecfdf3;--warnbg:#fff7ed;--badbg:#fef2f2;--accbg:#eff4ff}
+@media(prefers-color-scheme:dark){:root{--bg:#141517;--panel:#1c1d20;--fg:#ecebe6;--mut:#a0a4ab;--bd:#34363b;--card:#232428;--ok:#86efac;--bad:#fca5a5;--warn:#fdba74;--acc:#93b4ff;--okbg:#16301f;--warnbg:#3a2a16;--badbg:#3b1d1d;--accbg:#1e2a45}}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font:14px/1.5 Inter,system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--bd);flex:none}
+header b{font-weight:600;font-size:16px}#status{font-size:12px;color:var(--mut)}#usage{font-size:12px;color:var(--mut);margin-left:auto}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:var(--sw,360px) 6px 1fr}
+#grip{cursor:col-resize;background:var(--bd);opacity:.6;touch-action:none}#grip:hover,#grip.on,#grip:focus{opacity:1;background:var(--acc);outline:none}
+aside{overflow:auto;padding:14px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.content{display:flex;flex-direction:column;min-height:0;min-width:0}
+.panes{flex:1;overflow:auto;padding:14px 20px}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:12px 14px}
+h2{font-size:14px;font-weight:600;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+h2 .sp{flex:1}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
+input,textarea,select{width:100%;padding:6px 8px;border:1px solid var(--bd);border-radius:6px;background:var(--panel);color:var(--fg);font:inherit;font-size:13px}
+input[type=checkbox]{width:16px;height:16px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.full{grid-column:1/-1}
+button{padding:6px 12px;border:1px solid var(--bd);border-radius:6px;background:var(--panel);color:var(--fg);font:inherit;font-size:13px;cursor:pointer}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}button.ok{background:#15803d;color:#fff;border-color:#15803d}button:disabled{opacity:.5;cursor:default}
+button.x{border:none;background:none;color:var(--mut);padding:0 4px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;padding:8px 20px 0;border-bottom:1px solid var(--bd);background:var(--panel);flex:none}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mut);padding:6px 12px;font-size:14px}
+.tabs button.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:500}
+.tabs button.dot::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:middle}
+.hide{display:none!important}.mut{color:var(--mut)}.small{font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.kpi small{display:block;color:var(--mut);font-size:12px}.kpi b{display:block;font:500 22px ui-monospace,monospace;margin-top:4px}.kpi span{font-size:12px;color:var(--mut)}
+.det{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;font-size:12px;color:var(--mut)}.det b{display:block;font:500 15px ui-monospace,monospace;color:var(--fg);margin-top:2px}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.det{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.cols{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}.cols>*{flex:1 1 380px;min-width:0}
+.stack>*{margin-bottom:12px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--bd);padding:6px 8px;text-align:left}thead th{color:var(--mut);font-weight:500;font-size:12px;background:var(--card)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;font-family:ui-monospace,monospace}
+.scroll{overflow-x:auto}
+.gt input{padding:3px 5px;font-size:12px;min-width:56px}.gt td{padding:2px 3px}.gt th{padding:4px 3px}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.p-ok{background:var(--okbg);color:var(--ok)}.p-warn{background:var(--warnbg);color:var(--warn)}.p-bad{background:var(--badbg);color:var(--bad)}.p-acc{background:var(--accbg);color:var(--acc)}
+.banner{background:var(--warnbg);border-color:#f5d7b0;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.banner.done{background:var(--okbg);border-color:#bbf7d0}
+.feas{display:flex;gap:10px;align-items:flex-start;margin:6px 0;font-size:13px}
+.iters button{font-size:12px;padding:3px 9px}.iters button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+svg text{font-size:11px;fill:var(--mut)}svg .lbl{fill:var(--fg)}
+.tr{font-size:13px}.tr>div{padding:3px 0;border-bottom:1px dashed var(--bd)}.tr summary{cursor:pointer;color:var(--mut)}
+.tr pre{white-space:pre-wrap;margin:4px 0 0;color:var(--mut);font-size:12px;max-height:240px;overflow:auto}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.pend{color:var(--acc)}.thought{color:var(--mut);font-style:italic}
+#ans{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:2px 18px}#ans table{display:block;overflow-x:auto}#ans th,#ans td{border:1px solid var(--bd)}
+.msg{margin:8px 0;padding:8px 12px;border-radius:10px;max-width:900px}.msg.user{background:var(--acc);color:#fff;margin-left:auto;width:fit-content;white-space:pre-wrap}.msg.assistant{border:1px solid var(--bd);background:var(--panel)}
+#runs a{display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:13px;color:var(--fg);text-decoration:none;border-bottom:1px solid var(--bd);cursor:pointer}#runs a span:last-child{color:var(--mut)}
+details.as summary{cursor:pointer;font-size:14px;font-weight:600}
+.err{color:var(--bad);font-size:12px}
+@media(max-width:800px){body{height:auto}.app{display:block}#grip{display:none}.panes{overflow:visible}}
+</style></head><body>
+<header><b>Turbofan Design Agent</b><span id="status">checking servers…</span><span id="usage"></span></header>
+<div class="app">
+<aside>
+<section class="card">
+<h2>Requirements</h2>
+<div class="grid2">
+<label>Flight Mach<input id="M0" inputmode="decimal"></label>
+<label>Altitude, ft<input id="alt" inputmode="decimal"></label>
+<label class="full">Required thrust at design point, lbf<input id="F" inputmode="decimal"></label>
+<label>Engine type<select id="etype"><option value="mixed_afterburning">Mixed flow + afterburner</option><option value="mixed_nonaugmented">Mixed flow, no afterburner</option></select></label>
+<label>Objective<select id="obj"><option value="minimum TSFC">Minimum TSFC</option><option value="minimum weight">Minimum weight</option><option value="minimum fan diameter">Minimum fan diameter</option></select></label>
+<label>Max airflow, lbm/s<input id="maxm" inputmode="decimal" placeholder="none"></label>
+<label>Max fan diameter, ft<input id="maxd" inputmode="decimal" placeholder="none"></label>
+<label>Tt4 limit, °R<input id="t4" inputmode="decimal"></label>
+<label>Tt7 limit, °R<input id="t7" inputmode="decimal"></label>
+</div>
+<p class="mut small" style="margin:8px 0 4px">T₀ and P₀ come from the standard atmosphere.</p>
+<label style="flex-direction:row;align-items:center;gap:8px;color:var(--fg);font-size:13px"><input type="checkbox" id="ckpt" checked>Stop for my approval before the final design</label>
+<div id="formerr" class="err"></div>
+</section>
+
+<section class="card">
+<h2>Guarantee table<span class="sp"></span><span class="mut small" id="gtn"></span></h2>
+<div class="scroll"><table class="gt"><thead><tr><th>Point</th><th>Power setting</th><th class="n">M</th><th class="n">Alt, ft</th><th class="n">Min F, lbf</th><th class="n">Max SFC</th><th class="n">Airflow</th><th></th></tr></thead><tbody id="gtb"></tbody></table></div>
+<div class="row" style="margin-top:8px"><button id="addpt">+ Add point</button><label style="flex-direction:row" class="small"><input type="file" id="csv" accept=".csv,text/csv" class="hide"><button id="csvb" type="button">Upload CSV</button></label><button id="dlcsv">Download CSV</button><button id="resetgt">Reset</button></div>
+<p class="mut small" style="margin:6px 0 0">CSV columns: point_id, power_setting, mach, altitude_ft, min_net_thrust_lbf, max_sfc, airflow_lbm_per_sec. "(Std +40 F)" in the power setting sets a hot day. Airflow is optional; the agent sizes the engine.</p>
+</section>
+
+<section class="card"><details class="as"><summary>Limits and design margins</summary>
+<div class="grid2" id="lim" style="margin-top:8px"></div>
+<p class="mut small" style="margin:6px 0 0">Realism limits are on with typical current-technology values; clear a box to turn that limit off. Values are always reported. Margins: how much each requirement must be beaten by.</p></details></section>
+
+<section class="card"><details class="as"><summary>Assumptions (defaults: Mattingly Example 7-10)</summary>
+<div class="grid2" id="asm" style="margin-top:8px"></div>
+<p class="mut small" style="margin:6px 0 0">Leave blank to use the default shown.</p></details></section>
+
+<div class="row"><button class="primary" id="go" style="flex:1;min-height:40px">Design engine</button><button id="new">New</button></div>
+
+<section class="card"><h2>Past runs</h2><div id="runs" class="small mut">none yet</div></section>
+
+<section class="card"><h2>Chat</h2>
+<div id="chatmini" class="small mut">Ask about the design or change a requirement, e.g. "raise SL hot thrust to 52,000 lbf". Answers appear in the Chat tab.</div>
+<textarea id="msg" rows="3" placeholder="Ask or change a requirement… (Ctrl+Enter)" style="margin-top:8px"></textarea>
+<div class="row" style="margin-top:6px"><button class="primary" id="send">Send</button></div>
+</section>
+</aside>
+<div id="grip" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"></div>
+<section class="content">
+<div class="tabs"><button data-tab="summary" class="on">Summary</button><button data-tab="iter">Iterations</button><button data-tab="geo">Geometry</button><button data-tab="report">Report</button><button data-tab="trace">Trace</button><button data-tab="chat">Chat</button></div>
+<div class="panes">
+<div id="p-summary"><div id="sum"><p class="mut">Enter the requirements and press Design engine.</p></div></div>
+<div id="p-iter" class="hide"><div id="iter"></div></div>
+<div id="p-geo" class="hide"><div id="geo"></div></div>
+<div id="p-report" class="hide"><div id="ans"><p class="mut">The agent's written report appears here.</p></div></div>
+<div id="p-trace" class="hide"><p id="runstate" class="mut"></p><div id="trace" class="tr"></div></div>
+<div id="p-chat" class="hide"><div id="chatlog"></div></div>
+</div>
+</section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=(v,d)=>v==null||v===""||isNaN(v)?"—":(+v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+const sgn=v=>v==null?"—":(v>0?"+":"")+(+v).toFixed(1)+"%";
+const pj=t=>{try{return JSON.parse(t)}catch(e){return null}};
+const md=t=>DOMPurify.sanitize(marked.parse(t||""));
+const DEFAULT_GT=[{"point_id":"max_augmented_SL_std","power_setting":"Maximum augmented","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":56740,"max_sfc":1.83,"airflow_lbm_per_sec":660},{"point_id":"min_nonaugmented_SL_std","power_setting":"Minimum nonaugmented","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":35490,"max_sfc":0.75,"airflow_lbm_per_sec":660},{"point_id":"max_augmented_SL_hot","power_setting":"Maximum augmented (Std +40 F)","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":49860,"max_sfc":1.9,"airflow_lbm_per_sec":608},{"point_id":"max_nonaugmented_SL_hot","power_setting":"Maximum nonaugmented (Std +40 F)","altitude_ft":0,"mach":0.0,"min_net_thrust_lbf":31180,"max_sfc":0.76,"airflow_lbm_per_sec":608},{"point_id":"max_augmented_45k_M1p2","power_setting":"Maximum augmented","altitude_ft":45000,"mach":1.2,"min_net_thrust_lbf":19630,"max_sfc":1.9,"airflow_lbm_per_sec":248},{"point_id":"max_augmented_45k_M1p2_hot","power_setting":"Maximum augmented (Std +10 C)","altitude_ft":45000,"mach":1.2,"min_net_thrust_lbf":18140,"max_sfc":1.96,"airflow_lbm_per_sec":237},{"point_id":"partial_augmented_65k_M2p7","power_setting":"Partial augmented","altitude_ft":65000,"mach":2.7,"min_net_thrust_lbf":15900,"max_sfc":1.54,"airflow_lbm_per_sec":341},{"point_id":"partial_augmented_65k_M2p61_hot","power_setting":"Partial augmented (Std +10 C)","altitude_ft":65000,"mach":2.61,"min_net_thrust_lbf":15000,"max_sfc":1.63,"airflow_lbm_per_sec":311},{"point_id":"partial_nonaugmented_36150_M0p85","power_setting":"Partial nonaugmented","altitude_ft":36150,"mach":0.85,"min_net_thrust_lbf":5000,"max_sfc":1.06,"airflow_lbm_per_sec":236},{"point_id":"partial_nonaugmented_15k_M0p50","power_setting":"Partial nonaugmented","altitude_ft":15000,"mach":0.5,"min_net_thrust_lbf":5000,"max_sfc":1.09,"airflow_lbm_per_sec":327}];
+const DEFAULT_REQ={M0:0.85,altitude_ft:36150,required_thrust_lbf:5000,engine_type:"mixed_afterburning",objective:"minimum TSFC",max_airflow_lbm_per_sec:660,max_fan_diameter_ft:null,Tt4_max_R:3200,Tt7_max_R:3600,checkpoint:true,assumptions:{},limits:{Tt3_max_R:1700,Pt3_max_psia:600,f_overall_max:0.067,nozzle_area_ratio_max:3.0},design_margins:null,guarantee_points:DEFAULT_GT};
+const LIM=[["Tt3_max_R","Compressor exit temp. limit, °R","off"],["Pt3_max_psia","Compressor exit pressure limit, psia","off"],["f_overall_max","Overall fuel-air ratio limit","off"],["nozzle_area_ratio_max","Nozzle A9/A8 limit","off"],["thrust_pct","Required thrust margin, %",0],["sfc_pct","Required SFC margin, %",0]];
+const MARGIN_KEYS=["thrust_pct","sfc_pct"];
+const ASM=[["e_c","Compressor polytropic eff.",0.90],["e_f","Fan polytropic eff.",0.89],["e_t","Turbine polytropic eff.",0.91],["eta_b","Burner efficiency",0.99],["eta_AB","Afterburner efficiency",0.95],["eta_m","Mechanical efficiency",0.99],["pi_d_max","Inlet pressure recovery",0.98],["pi_b","Burner pressure ratio",0.96],["pi_n","Nozzle pressure ratio",0.98],["M6","Mixer core Mach M₆",0.4],["cooling_fraction","Turbine cooling air, fraction",0],["bleed_fraction","Customer bleed, fraction",0],["power_extraction_hp","Power extraction, hp",0],["h_PR","Fuel heating value, Btu/lbm",18400]];
+const GTC=["point_id","power_setting","mach","altitude_ft","min_net_thrust_lbf","max_sfc","airflow_lbm_per_sec"];
+let GT=[],session="",csession="",chatLog=[],S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};
+
+/* ---------- requirements form ---------- */
+$("lim").innerHTML=LIM.map(([k,l,d])=>`<label>${esc(l)}<input data-k="${k}" placeholder="${d}" inputmode="decimal"></label>`).join("");
+$("asm").innerHTML=ASM.map(([k,l,d])=>`<label>${esc(l)}<input data-k="${k}" placeholder="${d}" inputmode="decimal"></label>`).join("");
+function setForm(r){r=Object.assign({},DEFAULT_REQ,r||{});
+  $("M0").value=r.M0??"";$("alt").value=r.altitude_ft??"";$("F").value=r.required_thrust_lbf??"";$("etype").value=r.engine_type||"mixed_afterburning";
+  $("obj").value=r.objective||"minimum TSFC";$("maxm").value=r.max_airflow_lbm_per_sec??"";$("maxd").value=r.max_fan_diameter_ft??"";
+  $("t4").value=r.Tt4_max_R??"";$("t7").value=r.Tt7_max_R??"";$("ckpt").checked=r.checkpoint!==false;
+  document.querySelectorAll("#asm input").forEach(i=>i.value=(r.assumptions||{})[i.dataset.k]??"");
+  document.querySelectorAll("#lim input").forEach(i=>{const k=i.dataset.k;i.value=(MARGIN_KEYS.includes(k)?(r.design_margins||{})[k]:(r.limits||{})[k])??""});
+  GT=JSON.parse(JSON.stringify(r.guarantee_points||[]));renderGT()}
+function f(id){const v=$(id).value.trim().replace(/,/g,"");return v===""?null:+v}
+function getForm(){const errs=[];const need=(id,name)=>{const v=f(id);if(v==null||isNaN(v))errs.push(name+" is required");return v};
+  const r={M0:need("M0","Flight Mach"),altitude_ft:need("alt","Altitude"),required_thrust_lbf:need("F","Required thrust"),
+    engine_type:$("etype").value,objective:$("obj").value,max_airflow_lbm_per_sec:f("maxm"),max_fan_diameter_ft:f("maxd"),
+    Tt4_max_R:f("t4")||3200,Tt7_max_R:f("t7")||3600,checkpoint:$("ckpt").checked,assumptions:{},guarantee_points:[]};
+  if(r.M0!=null&&(r.M0<0||r.M0>3))errs.push("Mach must be 0–3");
+  if(r.altitude_ft!=null&&(r.altitude_ft<0||r.altitude_ft>100000))errs.push("Altitude must be 0–100,000 ft");
+  document.querySelectorAll("#asm input").forEach(i=>{const v=i.value.trim();if(v!==""){if(isNaN(+v))errs.push(i.dataset.k+" must be a number");else r.assumptions[i.dataset.k]=+v}});
+  const lim={},mar={};document.querySelectorAll("#lim input").forEach(i=>{const v=i.value.trim(),k=i.dataset.k;if(v!==""){if(isNaN(+v))errs.push(k+" must be a number");else(MARGIN_KEYS.includes(k)?mar:lim)[k]=+v}});
+  r.limits=Object.keys(lim).length?lim:null;r.design_margins=Object.keys(mar).length?mar:null;
+  GT.forEach((p,i)=>{const q={...p};["mach","altitude_ft","min_net_thrust_lbf","max_sfc","airflow_lbm_per_sec"].forEach(k=>{if(q[k]===""||q[k]==null)q[k]=null;else q[k]=+q[k]});
+    if(!q.point_id)errs.push(`Row ${i+1}: point name is required`);if(q.mach==null||q.altitude_ft==null)errs.push(`Row ${i+1}: Mach and altitude are required`);
+    if(q.airflow_lbm_per_sec==null)delete q.airflow_lbm_per_sec;r.guarantee_points.push(q)});
+  return{r,errs}}
+function renderGT(){$("gtb").innerHTML=GT.map((p,i)=>`<tr>${GTC.map(k=>`<td><input data-i="${i}" data-k="${k}" value="${esc(p[k]??"")}" ${k=="point_id"?'style="min-width:140px"':k=="power_setting"?'style="min-width:150px"':""} aria-label="${k} row ${i+1}"></td>`).join("")}<td><button class="x" data-del="${i}" aria-label="Delete row ${i+1}">✕</button></td></tr>`).join("");
+  $("gtn").textContent=GT.length+" points";
+  $("gtb").querySelectorAll("input").forEach(x=>x.oninput=()=>{GT[+x.dataset.i][x.dataset.k]=x.value});
+  $("gtb").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{GT.splice(+b.dataset.del,1);renderGT()})}
+$("addpt").onclick=()=>{GT.push({point_id:"point_"+(GT.length+1),power_setting:"Maximum augmented",mach:0,altitude_ft:0,min_net_thrust_lbf:"",max_sfc:""});renderGT()};
+$("resetgt").onclick=()=>{GT=JSON.parse(JSON.stringify(DEFAULT_GT));renderGT()};
+$("csvb").onclick=()=>$("csv").click();
+$("csv").onchange=async e=>{const file=e.target.files[0];if(!file)return;const txt=await file.text();e.target.value="";
+  const lines=txt.split(/\r?\n/).filter(l=>l.trim());if(lines.length<2){$("formerr").textContent="CSV has no data rows";return}
+  const split=l=>{const o=[];let cur="",q=false;for(const ch of l){if(ch=='"')q=!q;else if(ch==","&&!q){o.push(cur);cur=""}else cur+=ch}o.push(cur);return o.map(s=>s.trim())};
+  const head=split(lines[0]).map(h=>h.toLowerCase());const miss=["point_id","mach","altitude_ft"].filter(c=>!head.includes(c));
+  if(miss.length){$("formerr").textContent="CSV is missing columns: "+miss.join(", ");return}
+  GT=lines.slice(1).map(l=>{const v=split(l),o={};head.forEach((h,i)=>{if(GTC.includes(h))o[h]=v[i]??""});return o});$("formerr").textContent="";renderGT()};
+$("dlcsv").onclick=()=>{const q=s=>/[",]/.test(String(s??""))?`"${String(s).replace(/"/g,'""')}"`:String(s??"");
+  const csv=[GTC.join(",")].concat(GT.map(p=>GTC.map(k=>q(p[k])).join(","))).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="guarantee_table.csv";a.click()};
+
+/* ---------- tabs ---------- */
+const TABS=["summary","iter","geo","report","trace","chat"];
+function tab(n){TABS.forEach(t=>$("p-"+t).classList.toggle("hide",t!=n));
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab==n));if(n=="chat")document.querySelector('.tabs button[data-tab=chat]').classList.remove("dot")}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+
+/* ---------- run data ---------- */
+function ingest(e){
+  if(e.type=="tool_call")S.calls.push({name:e.name,args:e.args,done:false});
+  else if(e.type=="tool_result"){const c=S.calls.find(x=>x.name==e.name&&!x.done);if(c){c.done=true;c.ok=e.ok;c.preview=e.preview;c.data=pj(e.data||"");c.err=e.ok?null:e.preview}}
+  else if(e.type=="thought")S.thoughts.push({text:e.text,at:S.calls.length});
+  else if(e.type=="checkpoint")S.ckpt=e.data;
+}
+const tn=c=>c.name.replace(/^.*__/,"");
+function derive(){
+  const ok=n=>S.calls.filter(c=>tn(c)==n&&c.ok&&c.data);
+  const evals=ok("evaluate_design").filter(c=>c.data&&c.data.performance).map((c,i)=>({i,args:(c.args&&c.args.request)||{},r:c.data}));
+  const sweep=ok("sweep_engine_cycles").pop();
+  return{evals,sweep:sweep&&sweep.data,mat:ok("check_material_feasibility"),comp:ok("check_compressor_feasibility"),
+    wheel:ok("check_wheel_speed_limit"),sens:ok("run_sensitivity").pop(),unc:ok("run_uncertainty").pop()}
+}
+function chosen(D){if(!D.evals.length)return null;
+  if(S.sel>=0&&S.sel<D.evals.length)return D.evals[S.sel];
+  const c=S.ckpt&&S.ckpt.candidate;
+  if(c){const m=[...D.evals].reverse().find(e=>Math.abs(e.r.design.pi_c-c.pi_c)<1e-6&&Math.abs(e.r.design.pi_f-c.pi_f)<1e-6&&(c.Tt4==null||Math.abs(e.r.design.Tt4_R-c.Tt4)<1e-6));if(m)return m}
+  const meets=D.evals.filter(e=>e.r.meets_all_requirements);return(meets.length?meets:D.evals)[(meets.length?meets:D.evals).length-1]}
+
+/* ---------- summary ---------- */
+function pass(p){if(p.error)return`<span class="pill p-bad" title="${esc(p.error)}">Not evaluated</span>`;
+  const t=p.meets_thrust,s=p.meets_sfc;if(t===false&&s===false)return`<span class="pill p-bad">Fail thrust, SFC</span>`;
+  if(t===false)return`<span class="pill p-bad">Fail thrust</span>`;if(s===false)return`<span class="pill p-bad">Fail SFC</span>`;
+  if((p.realism_violations||[]).length)return`<span class="pill p-bad" title="${esc(p.realism_violations.join("; "))}">Fail limit</span>`;return`<span class="pill p-ok">Pass</span>`}
+function checksHTML(r,D){const R=r.realism,C=r.conservation;if(!R)return"";const L=R.limits,dp=R.design_point,sl=R.sea_level_static_max;
+  const row=(n,k,lk,d,u)=>{const a=dp[k],b=sl[k],lim=L[lk],bad=lim!=null&&[a,b].some(x=>x!=null&&x>lim);return`<tr><td>${n}</td><td class="n">${num(a,d)}</td><td class="n">${num(b,d)}</td><td class="n">${lim==null?"not set":num(lim,d)+u}</td><td>${lim==null?'<span class="mut small">—</span>':bad?'<span class="pill p-bad">Over</span>':'<span class="pill p-ok">OK</span>'}</td></tr>`};
+  let h=`<div class="scroll"><table><thead><tr><th>Limit</th><th class="n">Design pt</th><th class="n">SLS max</th><th class="n">Limit</th><th></th></tr></thead><tbody>`+
+    row("Compressor exit Tt3, °R","Tt3_R","Tt3_max_R",0,"")+row("Compressor exit Pt3, psia","Pt3_psia","Pt3_max_psia",0,"")+
+    row("Overall fuel-air ratio","f_overall","f_overall_max",4,"")+row("Nozzle A9/A8","nozzle_area_ratio","nozzle_area_ratio_max",2,"")+`</tbody></table></div>`;
+  const m=r.required_margins_pct||{};if(m.thrust||m.sfc)h+=`<p class="small" style="margin:6px 0 0">Required margins: thrust ${num(m.thrust,1)}%, SFC ${num(m.sfc,1)}%.</p>`;
+  if(C)h+=`<p class="small" style="margin:6px 0 0">${C.all_ok?'<span class="pill p-ok">OK</span>':'<span class="pill p-bad">Fail</span>'} Conservation checks (${C.checks.length}): mass, burner, spool power, mixer energy and pressure, nozzle; largest residual ${Math.max(...C.checks.map(c=>c.residual)).toExponential(1)}.</p>`;
+  const u=D.unc&&D.unc.data;
+  if(u&&!u.error){const p=u.probability_meets_all,cl=p>=0.8?"p-ok":p>=0.5?"p-warn":"p-bad",top=Object.entries(u.failure_probability_by_requirement||{})[0];
+    h+=`<p class="small" style="margin:6px 0 0"><span class="pill ${cl}">${num(p*100,0)}%</span> Robustness: probability of meeting every requirement with component-efficiency uncertainty (${u.n_samples} samples, engine re-sized each sample; SLS airflow p95 ${num((u.sls_airflow_p5_p50_p95||[])[2],0)} vs nominal ${num(u.nominal_sls_airflow,0)} lbm/s)${top?`; most frequent miss ${esc(top[0])} (${num(top[1]*100,0)}%)`:""}. TSFC p5–p95 ${num(u.tsfc_p5_p50_p95[0],3)}–${num(u.tsfc_p5_p50_p95[2],3)}.</p>`}
+  else h+=`<p class="mut small" style="margin:6px 0 0">Robustness not checked yet in this run.</p>`;
+  return`<section class="card" style="margin-bottom:12px"><h2>Engineering checks</h2>${h}</section>`}
+function feasHTML(D){const rows=[];
+  D.mat.forEach(c=>{const d=c.data,cool=d.status=="cooling_required";rows.push([cool?"p-warn":"p-ok",cool?"Cooling":"OK",`${esc(d.component)} at ${num(d.temperature_F,0)} °F: ${cool?"above every uncooled material; blade cooling required.":"an uncooled material is available."}`,d.assessment])});
+  D.comp.forEach(c=>{const d=c.data,o=d.n_outside_range;rows.push([o?"p-warn":"p-ok",o?"Review":"OK",`Compressor: ${d.n_within_range} of ${d.n_within_range+o} checks in range.`,(d.findings||[]).filter(f=>f.status!="within_range").map(f=>f.message).join(" ")])});
+  D.wheel.forEach(c=>{const d=c.data,ex=d.status=="exceeds_limit";rows.push([ex?"p-bad":"p-ok",ex?"Exceeds":"OK",`${esc(d.component)} wheel speed ${num(d.wheel_speed_ft_per_sec,0)} vs ${num(d.allowable_ft_per_sec,0)} ft/s allowable.`,d.message])});
+  return rows.length?rows.map(([c,t,m,tt])=>`<div class="feas"><span class="pill ${c}">${t}</span><span title="${esc(tt||"")}">${m}</span></div>`).join(""):'<p class="mut small">No feasibility checks in this run yet.</p>'}
+function render(){
+  const D=derive(),el=$("sum"),ch=chosen(D);let h="";
+  if(S.ckpt){const c=S.ckpt.candidate||{};
+    h+=`<section class="card banner ${S.approved?"done":""}" style="margin-bottom:12px"><div style="flex:1 1 380px"><h2 style="margin:0 0 4px;font-size:16px">${S.approved?"Approved":"Proposed"} design: π_c ${esc(c.pi_c)}, π_f ${esc(c.pi_f)}, Tt4 ${esc(c.Tt4)} °R${c.bypass_ratio!=null?", α "+num(c.bypass_ratio,2):""}</h2>
+${S.ckpt.meets_all_requirements===true?`<p style="margin:0 0 6px"><span class="pill p-ok">Meets all requirements</span>${(S.ckpt.binding_requirements||[]).length?` <span class="small">binding: ${esc(S.ckpt.binding_requirements.join(", "))}</span>`:""}</p>`:S.ckpt.meets_all_requirements===false?`<p style="margin:0 0 6px"><span class="pill p-bad">Does not meet all requirements</span>${(S.ckpt.binding_requirements||[]).length?` <span class="small">missed: ${esc(S.ckpt.binding_requirements.join(", "))}</span>`:""}</p>`:""}
+<p style="margin:0;font-size:13px">${esc(S.ckpt.summary||"")}</p>${(S.ckpt.open_issues||[]).length?`<ul class="small" style="margin:6px 0 0;padding-left:18px">${S.ckpt.open_issues.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}</div>
+${S.approved?"":`<div class="row"><button class="ok" id="approve">Approve design</button><button id="more">Keep iterating</button></div>`}</section>`}
+  if(!ch){el.innerHTML=h+(S.calls.length?'<p class="mut">No evaluated design yet. The Trace tab shows progress.</p>':'<p class="mut">Enter the requirements and press Design engine.</p>');bind();return}
+  const r=ch.r,P=r.performance,E=r.engine_size,req=r.requirements;
+  if(D.evals.length>1)h+=`<div class="row iters" style="margin-bottom:10px"><span class="mut small">Iteration:</span>${D.evals.map((e,i)=>`<button data-i="${i}" class="${e===ch?"on":""}">#${i+1} π_c ${esc(e.r.design.pi_c)} · π_f ${esc(e.r.design.pi_f)}${e.r.meets_all_requirements?" ✓":""}</button>`).join("")}</div>`;
+  const nm=req?req.points.filter(p=>!p.error&&p.meets_thrust!==false&&p.meets_sfc!==false).length:null;
+  h+=`<div class="kpis"><div class="card kpi"><small>Specific thrust</small><b>${num(P.specific_thrust,1)}</b><span>lbf·s/lbm at the design point</span></div>
+<div class="card kpi"><small>TSFC</small><b>${num(P.tsfc,3)}</b><span>(lbm/h)/lbf</span></div>
+<div class="card kpi"><small>Net thrust, sea-level static max</small><b>${num(E.sea_level_static_max_thrust_lbf,0)}</b><span>lbf at ${num(E.sea_level_static_airflow_lbm_per_sec,0)} lbm/s</span></div>
+<div class="card kpi"><small>Requirements met</small><b>${req?nm+" / "+req.n_points:"—"}</b><span>${r.violations.length?r.violations.length+" violation(s)":"no violations"}</span></div></div>`;
+  h+=`<section class="card" style="margin-bottom:12px"><h2>Cycle details</h2><div class="det">
+<div>Bypass ratio, α<b>${num(r.design.bypass_ratio,2)}</b></div><div>Fuel-air, main / AB<b>${num(P.fuel_air_ratio,3)} / ${num(P.afterburner_fuel_air_ratio,3)}</b></div>
+<div>Fuel-air, overall<b>${num(P.overall_fuel_air_ratio,3)}</b></div><div>Thermal eff., η_T<b>${num(P.thermal_efficiency,3)}</b></div>
+<div>Propulsive eff., η_P<b>${num(P.propulsive_efficiency,3)}</b></div><div>Overall eff., η_O<b>${num(P.overall_efficiency,3)}</b></div></div>
+<p class="mut small" style="margin:8px 0 0">Design point M ${esc(r.design.M0)}, ${num(r.design.altitude_ft,0)} ft (T₀ ${num(r.design.T0_R,1)} °R, P₀ ${num(r.design.P0_psia,3)} psia), afterburner ${r.design.afterburner_on?"on":"off"}. Engine sized by ${esc(E.sized_by)}.</p></section>`;
+  h+=`<section class="card" style="margin-bottom:12px"><h2>Compliance by guarantee point</h2>${req?`<div class="scroll"><table><thead><tr><th>Point</th><th class="n">Net thrust, lbf</th><th class="n">Thrust margin</th><th class="n">TSFC</th><th class="n">SFC margin</th><th>Result</th></tr></thead><tbody>`+
+    req.points.map(p=>`<tr><td title="${esc(p.notes||p.error||"")}">${esc(p.point_id)}</td>${p.error?`<td colspan="4" class="small bad">${esc(p.error)}</td>`:`<td class="n">${num(p.net_thrust_lbf,0)}</td>`}${p.error?"":`<td class="n">${sgn(p.thrust_margin_pct)}</td><td class="n">${num(p.tsfc,3)}</td><td class="n">${sgn(p.sfc_margin_pct)}</td>`}<td>${pass(p)}</td></tr>`).join("")+`</tbody></table></div><p class="mut small" style="margin:6px 0 0">Each point is computed at its own Mach, altitude and temperature. Hover a point for notes.</p>`:'<p class="mut small">No guarantee table in this run.</p>'}</section>`;
+  const sens=D.sens&&D.sens.data;
+  h+=checksHTML(r,D);
+  h+=`<div class="cols"><section class="card"><h2>Feasibility</h2>${feasHTML(D)}</section><section class="card"><h2>Sensitivity to assumptions</h2>${sens?`<div class="scroll"><table><thead><tr><th>Assumption change</th><th class="n">Δ TSFC</th><th class="n">Δ Airflow</th><th class="n">Δ Fan Ø</th><th class="n">Δ Weight</th></tr></thead><tbody>`+
+    sens.changes.map(c=>c.error?`<tr><td>${esc(c.parameter)} ${esc(c.delta)}</td><td colspan="4" class="bad">${esc(c.error)}</td></tr>`:`<tr><td>${esc(c.parameter)} ${c.delta>0?"+":""}${esc(c.delta)}</td><td class="n">${sgn(c.tsfc_change_pct)}</td><td class="n">${sgn(c.airflow_change_pct)}</td><td class="n">${sgn(c.fan_diameter_change_pct)}</td><td class="n">${sgn(c.weight_change_pct)}</td></tr>`).join("")+`</tbody></table></div>`:'<p class="mut small">The agent runs this on the final design.</p>'}</section>
+</div><section class="card"><h2>Assumptions used</h2><div class="det">${Object.entries(r.assumptions_used||{}).filter(([k])=>!/^(gamma|cp)_/.test(k)).map(([k,v])=>`<div>${esc(k)}<b>${esc(v)}</b></div>`).join("")}</div><p class="mut small" style="margin:6px 0 0">Mattingly Example 7-10 defaults unless overridden. Conceptual-design fidelity; not certified engineering data.</p></section>`;
+  el.innerHTML=h;bind();
+  el.querySelectorAll(".iters button").forEach(b=>b.onclick=()=>{S.sel=+b.dataset.i;render();renderGeo()});
+}
+function bind(){const a=$("approve"),m=$("more");if(a)a.onclick=()=>{S.approved=true;wf("APPROVED. Write the final report for the approved design.")};
+  if(m)m.onclick=()=>{$("msg").value="Keep iterating: ";$("msg").focus();S.keep=true}}
+
+/* ---------- iterations ---------- */
+function ticks(lo,hi,n){const span=(hi-lo)||1,raw=span/(n||5),p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p;
+  const step=(f<1.5?1:f<3?2:f<7?5:10)*p,out=[];let v=Math.floor(lo/step)*step;out.push(+v.toFixed(10));while(v<hi-1e-12){v+=step;out.push(+v.toFixed(10))}return out}
+const VIEWS={tradeoff:{x:"specific_thrust",y:"tsfc",g:null,xl:"Specific thrust F/ṁ₀ (lbf·s/lbm)",yl:"TSFC",t:"Trade-off: thrust vs fuel use"},
+  pif:{x:"pi_f",y:"tsfc",g:"pi_c",xl:"Fan pressure ratio π_f",yl:"TSFC",t:"TSFC vs π_f"},
+  byp:{x:"pi_f",y:"bypass_ratio",g:"pi_c",xl:"Fan pressure ratio π_f",yl:"Bypass ratio α",t:"Bypass ratio vs π_f"}};
+function chart(cands,evals,view){const V=VIEWS[view],W=820,H=300,L=58,R=18,T=12,B=46;
+  const ev=evals.map(e=>({x:{specific_thrust:e.r.performance.specific_thrust,pi_f:e.r.design.pi_f}[V.x],y:{tsfc:e.r.performance.tsfc,bypass_ratio:e.r.design.bypass_ratio}[V.y]}));
+  const xs=cands.map(c=>c[V.x]).concat(ev.map(e=>e.x)),ys=cands.map(c=>c[V.y]).concat(ev.map(e=>e.y));const tx=ticks(Math.min(...xs),Math.max(...xs),6),ty=ticks(Math.min(...ys),Math.max(...ys),5);
+  const x0=tx[0],x1=tx[tx.length-1],y0=ty[0],y1=ty[ty.length-1];const X=v=>L+(v-x0)/(x1-x0||1)*(W-L-R),Y=v=>H-B-(v-y0)/(y1-y0||1)*(H-T-B);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:330px" role="img" aria-label="${esc(V.t)}">`;
+  tx.forEach(v=>{s+=`<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-B}" stroke="var(--bd)" stroke-width=".5"/><text x="${X(v)}" y="${H-B+14}" text-anchor="middle">${+v.toFixed(2)}</text>`});
+  ty.forEach(v=>{s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--bd)" stroke-width=".5"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${+v.toFixed(3)}</text>`});
+  s+=`<text x="${(L+W-R)/2}" y="${H-8}" text-anchor="middle">${esc(V.xl)}</text>`;let legend="";
+  if(V.g){const gs=[...new Set(cands.map(c=>c[V.g]))].sort((a,b)=>a-b);gs.forEach((g,i)=>{const col=`hsl(${(i*55+220)%360} 55% 50%)`;
+    const pts=cands.filter(c=>c[V.g]==g).sort((a,b)=>a[V.x]-b[V.x]);s+=`<polyline fill="none" stroke="${col}" stroke-width="1.5" points="${pts.map(c=>X(c[V.x])+","+Y(c[V.y])).join(" ")}"/>`;
+    legend+=`<span><span style="color:${col}">●</span> ${V.g=="pi_c"?"π_c":"π_f"} = ${+(+g).toFixed(2)}</span> `})}
+  cands.forEach(c=>{s+=`<circle cx="${X(c[V.x])}" cy="${Y(c[V.y])}" r="3.5" fill="var(--panel)" stroke="var(--mut)"><title>π_c ${+(+c.pi_c).toFixed(2)}, π_f ${+(+c.pi_f).toFixed(2)}, Tt4 ${c.Tt4}, F/ṁ₀ ${num(c.specific_thrust,1)}, TSFC ${num(c.tsfc,3)}</title></circle>`});
+  ev.forEach((p,i)=>{if(p.x==null||p.y==null)return;const r=evals[i].r.design;
+    s+=`<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="6" fill="var(--acc)" stroke="var(--panel)" stroke-width="1.5"><title>Iteration #${i+1}: π_c ${r.pi_c}, π_f ${r.pi_f}, Tt4 ${r.Tt4_R} (at the design point)</title></circle><text class="lbl" x="${X(p.x)+8}" y="${Y(p.y)-8}">#${i+1}</text>`});
+  return s+"</svg>"+`<div class="mut small">${legend} <span style="color:var(--acc)">●</span> evaluated iterations</div>`}
+function renderIter(){const D=derive();let h="";
+  h+=`<section class="card" style="margin-bottom:12px"><h2>Iteration log</h2>${D.evals.length?`<div class="scroll"><table><thead><tr><th>#</th><th class="n">π_c</th><th class="n">π_f</th><th class="n">Tt4, °R</th><th class="n">α</th><th class="n">Spec. thrust</th><th class="n">TSFC</th><th class="n">Airflow SLS</th><th class="n">Weight, lb</th><th>Result</th><th>Agent's reason</th></tr></thead><tbody>`+
+    D.evals.map((e,i)=>{const r=e.r;return`<tr><td>${i+1}</td><td class="n">${esc(r.design.pi_c)}</td><td class="n">${esc(r.design.pi_f)}</td><td class="n">${num(r.design.Tt4_R,0)}</td><td class="n">${num(r.design.bypass_ratio,2)}</td><td class="n">${num(r.performance.specific_thrust,1)}</td><td class="n">${num(r.performance.tsfc,3)}</td><td class="n">${num(r.engine_size.sea_level_static_airflow_lbm_per_sec,0)}</td><td class="n">${num(r.weight.engine_weight_lb,0)}</td><td>${r.meets_all_requirements?'<span class="pill p-ok">Meets all</span>':`<span class="pill p-bad" title="${esc(r.violations.join("; "))}">${r.violations.length} violation(s)</span>`}</td><td class="small">${esc(r.rationale||"")}</td></tr>`}).join("")+`</tbody></table></div>`:'<p class="mut small">No candidates evaluated yet.</p>'}</section>`;
+  const fails=S.calls.filter(c=>tn(c)=="evaluate_design"&&c.done&&!c.ok);if(fails.length)h+=`<p class="bad small">${fails.length} evaluation(s) failed; see Trace.</p>`;
+  if(D.sweep&&D.sweep.candidates&&D.sweep.candidates.length){h+=`<section class="card"><h2>${esc(VIEWS[S.view].t)} · ${D.sweep.n_candidates} swept candidates<span class="sp"></span><select id="view" style="width:auto">${Object.entries(VIEWS).map(([k,v])=>`<option value="${k}" ${k==S.view?"selected":""}>${esc(v.t)}</option>`).join("")}</select></h2>${chart(D.sweep.candidates,D.evals,S.view)}</section>`}
+  $("iter").innerHTML=h;const v=$("view");if(v)v.onchange=()=>{S.view=v.value;renderIter()}}
+
+/* ---------- geometry ---------- */
+function flowSVG(fp){const L=fp.length_ft,Dm=fp.max_diameter_ft,W=860,H=300,padL=50,padR=20,top=40,bot=60;
+  const sx=(W-padL-padR)/L,sy=(H-top-bot)/Dm,sc=Math.min(sx,sy),cy=top+(H-top-bot)/2,X=x=>padL+x*sc;
+  const cols={Fan:"#dbe5fb",Compressor:"#c7d7fa",Combustor:"#fde7d3",Turbine:"#fbd5c4",Mixer:"#e5e7eb",Afterburner:"#fee2c5",Nozzle:"#e5e7eb"};
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Engine side view to scale: length ${num(L,1)} ft, fan diameter ${num(fp.diameters_ft.fan_tip,2)} ft">`;
+  s+=`<line x1="${padL-10}" x2="${X(L)+10}" y1="${cy}" y2="${cy}" stroke="var(--mut)" stroke-dasharray="6 4" stroke-width=".7"/>`;
+  fp.layout.forEach(c=>{const h=c.outer_diameter_ft*sc;s+=`<rect x="${X(c.x_start_ft)}" y="${cy-h/2}" width="${Math.max(1,c.length_ft*sc)}" height="${h}" fill="${cols[c.component]||"#e5e7eb"}" stroke="#1d4ed8" stroke-width="1"><title>${esc(c.component)}: length ${num(c.length_ft,2)} ft, Ø ${num(c.outer_diameter_ft,2)} ft</title></rect>`;
+    if(c.length_ft*sc>c.component.length*7+10)s+=`<text class="lbl" x="${X(c.x_start_ft+c.length_ft/2)}" y="${cy+4}" text-anchor="middle" style="fill:#111827">${esc(c.component)}</text>`});
+  const Df=fp.diameters_ft.fan_tip*sc,yb=H-bot+22;
+  s+=`<line x1="${padL-28}" x2="${padL-28}" y1="${cy-Df/2}" y2="${cy+Df/2}" stroke="var(--mut)"/><line x1="${padL-34}" x2="${padL-22}" y1="${cy-Df/2}" y2="${cy-Df/2}" stroke="var(--mut)"/><line x1="${padL-34}" x2="${padL-22}" y1="${cy+Df/2}" y2="${cy+Df/2}" stroke="var(--mut)"/>`;
+  s+=`<text x="${padL-6}" y="${cy-Df/2-8}" class="lbl">Fan Ø ${num(fp.diameters_ft.fan_tip,2)} ft</text>`;
+  s+=`<line x1="${X(0)}" x2="${X(L)}" y1="${yb}" y2="${yb}" stroke="var(--mut)"/><line x1="${X(0)}" x2="${X(0)}" y1="${yb-6}" y2="${yb+6}" stroke="var(--mut)"/><line x1="${X(L)}" x2="${X(L)}" y1="${yb-6}" y2="${yb+6}" stroke="var(--mut)"/>`;
+  s+=`<text x="${(X(0)+X(L))/2}" y="${yb+18}" text-anchor="middle" class="lbl">Length ${num(L,2)} ft</text>`;
+  const cg=X(fp.cg_from_fan_face_ft);s+=`<circle cx="${cg}" cy="${cy}" r="5" fill="none" stroke="var(--bad)"/><text x="${cg}" y="${cy+Dm*sc/2+14}" text-anchor="middle" style="fill:var(--bad)">CG ${num(fp.cg_from_fan_face_ft,1)} ft</text>`;
+  return s+"</svg>"}
+function renderGeo(){const ch=chosen(derive());if(!ch){$("geo").innerHTML='<p class="mut">No evaluated design yet.</p>';return}
+  const r=ch.r,fp=r.flowpath,m=r.mass_flows_lbm_per_sec,P=r.performance;let h="";
+  h+=`<section class="card" style="margin-bottom:12px"><h2>Flowpath, to scale<span class="sp"></span><button id="svgdl">Download SVG</button></h2><div id="fpsvg">${flowSVG(fp)}</div>
+<p class="mut small" style="margin:6px 0 0">Stages: fan ${fp.stages.fan}, compressor ${fp.stages.compressor}, turbine ${fp.stages.turbine}. Faces sized from corrected flow per area (Mattingly Table 9-6); lengths are rules of thumb, about ±20%.</p></section>`;
+  h+=`<div class="cols"><section class="card"><h2>Station data (design point)</h2><div class="scroll"><table><thead><tr><th>Station</th><th class="n">Tt, °R</th><th class="n">Pt, psia</th><th class="n">ṁ, lbm/s</th><th class="n">M</th><th class="n">Area, ft²</th></tr></thead><tbody>`+
+    r.stations.map(s=>`<tr><td>${esc(s.station)} · ${esc(s.name)}</td><td class="n">${num(s.Tt_R,0)}</td><td class="n">${num(s.Pt_psia,2)}</td><td class="n">${num(s.mass_flow_lbm_per_sec,1)}</td><td class="n">${s.mach==null?"—":num(s.mach,2)}</td><td class="n">${s.area_ft2==null?"—":num(s.area_ft2,3)}</td></tr>`).join("")+`</tbody></table></div></section>
+<section class="card"><h2>Flows, size and weight</h2><table><tbody>
+<tr><td>Airflow total / core, lbm/s</td><td class="n">${num(r.engine_size.design_airflow_lbm_per_sec,1)} / ${num(m.core,1)}</td></tr>
+<tr><td>Bypass airflow, lbm/s</td><td class="n">${num(m.bypass,1)}</td></tr>
+<tr><td>Fuel flow main / AB, lbm/s</td><td class="n">${num(m.fuel_main,2)} / ${num(m.fuel_afterburner,2)}</td></tr>
+<tr><td>Corrected airflow, lbm/s</td><td class="n">${num(r.engine_size.corrected_airflow_lbm_per_sec,1)}</td></tr>
+<tr><td>Jet velocity V₉, ft/s</td><td class="n">${num(P.jet_velocity_ft_per_sec,0)}</td></tr>
+<tr><td>Engine weight, lb</td><td class="n">${num(r.weight.engine_weight_lb,0)}</td></tr>
+<tr><td>Length / max Ø, ft (flowpath)</td><td class="n">${num(fp.length_ft,2)} / ${num(fp.max_diameter_ft,2)}</td></tr>
+<tr><td>Length / Ø, ft (statistical)</td><td class="n">${num(r.weight.statistical_length_ft,2)} / ${num(r.weight.statistical_diameter_ft,2)}</td></tr>
+<tr><td>CG from fan face, ft</td><td class="n">${num(fp.cg_from_fan_face_ft,2)}</td></tr></tbody></table>
+<p class="mut small" style="margin:6px 0 0">Weight and statistical size: Raymer, Aircraft Design, Ch. 10 (about ±15%), at sea-level static max thrust ${num(r.engine_size.sea_level_static_max_thrust_lbf,0)} lbf and Mach ${esc(r.weight.max_mach_used)}.</p></section></div>`;
+  $("geo").innerHTML=h;$("svgdl").onclick=()=>{const svg=$("fpsvg").innerHTML.replace("<svg",'<svg xmlns="http://www.w3.org/2000/svg"');const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));a.download="flowpath.svg";a.click()}}
+
+/* ---------- trace ---------- */
+function renderTrace(){const t=$("trace");t.replaceChildren();let ti=0;
+  const addThoughts=upto=>{while(ti<S.thoughts.length&&S.thoughts[ti].at<=upto){const d=document.createElement("div");d.className="thought";d.textContent=S.thoughts[ti].text;t.append(d);ti++}};
+  S.calls.forEach((c,i)=>{addThoughts(i);const d=document.createElement("div");const s=document.createElement("span");
+    s.textContent=!c.done?"…":c.ok?"✓":"✗";s.className=!c.done?"pend":c.ok?"ok":"bad";d.append(s," "+c.name);
+    if(c.done&&c.preview){const x=document.createElement("details"),sm=document.createElement("summary"),p=document.createElement("pre");sm.textContent="result";p.textContent=c.preview;x.append(sm,p);d.append(x)}t.append(d)});
+  addThoughts(1e9)}
+
+/* ---------- chat ---------- */
+function renderChat(){const c=$("chatlog");c.replaceChildren();
+  if(!chatLog.length){const p=document.createElement("p");p.className="mut";p.textContent="Ask about the current design, or load a past run and ask about it. Type in the sidebar.";c.append(p);return}
+  chatLog.forEach(m=>{const d=document.createElement("div");d.className="msg "+m.role;if(m.role=="user")d.textContent=m.text;else d.innerHTML=md(m.text);c.append(d)});
+  const u=c.querySelectorAll(".msg.user");if(u.length)u[u.length-1].scrollIntoView({block:"start"})}
+
+/* ---------- streaming ---------- */
+function busy(b){["go","send"].forEach(i=>$(i).disabled=b);const a=$("approve"),m=$("more");if(a)a.disabled=b;if(m)m.disabled=b}
+function renderAll(){render();renderIter();renderGeo();renderTrace()}
+async function run(payload,chat){
+  busy(true);const cont=!chat&&!!payload.session;
+  if(!chat&&!cont){S={calls:[],thoughts:[],ckpt:null,sel:-1,view:S.view||"tradeoff",report:"",approved:false};renderAll()}
+  $("runstate").textContent=chat?"":"Working…";const pend=chat?{role:"assistant",text:"Working…"}:null;if(chat)chatLog.push(pend);
+  tab(chat?"chat":"trace");if(chat)renderChat();
+  const fail=m=>{if(chat){pend.text="Error: "+m;renderChat()}else $("runstate").textContent="Error: "+m};let ok=false,sid="";
+  try{const r=await fetch("api/runs",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+    if(!r.ok)throw new Error("HTTP "+r.status);const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+    for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+      let i;while((i=buf.indexOf("\n\n"))>=0){const c=buf.slice(0,i);buf=buf.slice(i+2);const l=c.split("\n").find(x=>x.startsWith("data:"));if(!l)continue;const e=JSON.parse(l.slice(5));
+        if(["tool_call","tool_result","thought","checkpoint"].includes(e.type)){ingest(e);if(!chat||e.type!="thought"){renderTrace();if(e.type!="tool_call"){render();renderIter();renderGeo()}}if(e.type=="checkpoint"){tab("summary")}}
+        else if(e.type=="requirements"){setForm(e.data);if(e.reason)$("chatmini").textContent="Requirements updated: "+e.reason}
+        else if(e.type=="usage")$("usage").textContent=`${num(e.input_tokens,0)} input tokens this run`;
+        else if(e.type=="answer"){if(chat){pend.text=e.text;renderChat();const cb=document.querySelector('.tabs button[data-tab=chat]');if(!cb.classList.contains("on"))cb.classList.add("dot")}else{$("ans").innerHTML=md(e.text);S.report=e.text}}
+        else if(e.type=="error")fail(e.message);else if(e.type=="done"){sid=e.session||"";ok=true}}}
+  }catch(err){fail(String(err))}
+  busy(false);if(chat){if(sid)csession=sid}else if(ok){if(sid)session=sid;$("runstate").textContent="";renderAll();tab(cont&&S.approved?"report":"summary")}runs()}
+function start(){const{r,errs}=getForm();$("formerr").textContent=errs.join(". ");if(errs.length)return;
+  session="";csession="";chatLog=[];renderChat();$("ans").innerHTML='<p class="mut">The agent\'s written report appears here.</p>';
+  run({mode:"workflow",session:"",message:"",requirements:r})}
+function wf(t){if(!t.trim())return;$("msg").value="";const{r}=getForm();run({mode:"workflow",message:t,session,requirements:r})}
+function ask(){const t=$("msg").value.trim();if(!t)return;
+  if(S.keep&&session){S.keep=false;return wf(t)}
+  const first=!csession;$("msg").value="";chatLog.push({role:"user",text:t});const{r}=getForm();
+  const message=first&&S.report?"Earlier design report, for reference:\n\n"+S.report+"\n\nQuestion: "+t:t;
+  run({mode:"free",message,session:csession,requirements:first?r:undefined},true)}
+$("go").onclick=start;
+$("new").onclick=()=>{session="";csession="";chatLog=[];renderChat();S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};setForm(DEFAULT_REQ);$("ans").innerHTML="";renderAll();tab("summary")};
+$("send").onclick=ask;$("msg").onkeydown=e=>{if(e.key=="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();ask()}};
+async function status(){try{const r=await (await fetch("api/tools")).json();$("status").textContent=r.errors.length?"server error: "+r.errors.join("; "):r.tools.length+" tools ready";$("status").className=r.errors.length?"bad":"ok"}catch(e){$("status").textContent="API unreachable";$("status").className="bad"}}
+async function runs(){try{const r=await (await fetch("api/runs")).json();const box=$("runs");box.replaceChildren();if(!r.runs.length){box.textContent="none yet";return}
+  r.runs.forEach(x=>{const a=document.createElement("a");const q=x.requirements;let lab=q?`M${q.M0}, ${num(q.altitude_ft,0)} ft, ${num(q.required_thrust_lbf,0)} lbf`:(x.prompt||"").slice(0,34);if(/^APPROVED/.test(x.prompt||""))lab="Approved · "+lab;
+    a.innerHTML=`<span>${esc(lab)}</span><span>${esc((x.created||"").slice(5,16))} · ${esc(x.mode)}</span>`;
+    a.onclick=async()=>{
+      const ids=x.session?r.runs.filter(y=>y.session==x.session&&y.mode==x.mode&&y.id<=x.id).map(y=>y.id).sort((p,q)=>p-q):[x.id];
+      S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};let z=null;
+      for(const id of ids){z=await (await fetch("api/runs/"+id)).json();(z.trace||[]).forEach(ingest);if(/^APPROVED/.test(z.prompt||""))S.approved=true}
+      S.report=z.answer||"";session=z.mode=="workflow"?(z.session||""):"";csession="";chatLog=[];renderChat();if(z.requirements)setForm(z.requirements);
+      $("ans").innerHTML=md(z.answer||"");renderAll();tab("summary")};box.append(a)})}catch(e){}}
+(function(){const app=document.querySelector(".app"),g=$("grip");
+  const set=w=>{w=Math.max(260,Math.min(640,Math.round(w)));app.style.setProperty("--sw",w+"px");try{localStorage.setItem("sw2",w)}catch(e){}return w};
+  try{const w=+localStorage.getItem("sw2");if(w)set(w)}catch(e){}
+  g.onpointerdown=e=>{g.setPointerCapture(e.pointerId);g.classList.add("on");g.onpointermove=m=>set(m.clientX-app.getBoundingClientRect().left);g.onpointerup=()=>{g.classList.remove("on");g.onpointermove=g.onpointerup=null}};
+  g.onkeydown=e=>{const w=document.querySelector("aside").getBoundingClientRect().width;if(e.key=="ArrowLeft"){set(w-20);e.preventDefault()}else if(e.key=="ArrowRight"){set(w+20);e.preventDefault()}};
+  g.ondblclick=()=>set(360)})();
+setForm(DEFAULT_REQ);renderChat();renderAll();status();runs();
+</script></body></html>

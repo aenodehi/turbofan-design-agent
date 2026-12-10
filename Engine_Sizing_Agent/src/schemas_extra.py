@@ -15,9 +15,13 @@ class SweepRequest(BaseModel):
 
     # Baseline (same defaults as CycleAnalysisRequest)
     M0: float = Field(..., ge=0.0, le=3.0, description="Flight Mach number")
-    T0: float = Field(..., gt=0.0, description="Ambient static temperature, deg R")
+    T0: Optional[float] = Field(None, gt=0.0, description="Ambient static temperature, deg R. Omit when altitude_ft is given")
+    altitude_ft: Optional[float] = Field(None, description="Pressure altitude, ft (standard atmosphere)")
+    delta_T_F: float = Field(0.0, description="Temperature offset from standard day, deg F")
     Tt4: float = Field(..., gt=0.0, description="Burner exit total temperature, deg R")
     Tt7: float = Field(..., gt=0.0, description="Afterburner exit total temperature, deg R")
+    Tt4_range: Optional[List[float]] = Field(None, description="[min, max] Tt4 to sweep, deg R. Omit to hold at baseline.")
+    assumptions: Optional[dict] = Field(None, description="Overrides of component assumptions (e.g. {'e_c': 0.88, 'cooling_fraction': 0.08})")
     M6: float = Field(0.4, gt=0.0, lt=1.0, description="Core Mach at mixer entrance")
     afterburner_on: bool = Field(False, description="Afterburner lit")
 
@@ -82,6 +86,9 @@ class GuaranteePoint(BaseModel):
     )
     max_sfc: Optional[float] = Field(
         None, description="Required maximum SFC (soft target)"
+    )
+    delta_T_F: Optional[float] = Field(
+        None, description="Temperature offset from standard day, deg F. If omitted, parsed from power_setting text like '(Std +40 F)'"
     )
     airflow_lbm_per_sec: Optional[float] = Field(
         None,
