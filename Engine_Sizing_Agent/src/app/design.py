@@ -933,6 +933,34 @@ def _grid(lo: float, hi: float, n: int, nd: int) -> list[float]:
     return sorted({round(lo + (hi - lo) * i / (n - 1), nd) for i in range(n)})
 
 
+def _refinement_advice(rows, best, pcs, pfs, objective) -> str:
+    """Where, if anywhere, a better design can lie between grid points.
+
+    Only directions in which the objective improves are worth refining: the
+    neighbour there is better but violates something, so the optimum is
+    between it and the best feasible point. Where every neighbour is worse,
+    the best grid point is already best in that direction (often a bound)."""
+    by = {(r[0], r[1], r[2]): r for r in rows}
+    t4, pc, pf, obj = best["Tt4"], best["pi_c"], best["pi_f"], best["objective"]
+    tips = []
+    for name, grid, cur in (("pi_c", pcs, pc), ("pi_f", pfs, pf)):
+        i = grid.index(cur)
+        for j in (i - 1, i + 1):
+            if not 0 <= j < len(grid):
+                continue
+            key = (t4, grid[j], pf) if name == "pi_c" else (t4, pc, grid[j])
+            r = by.get(key)
+            if r and r[4] is not None and r[4] < obj and not str(r[3]).startswith("meets all"):
+                tips.append(f"{name} between {cur:g} (feasible) and {grid[j]:g} (better {objective.split()[-1]} "
+                            f"{r[4]:.4g} but: {r[3]}): bisect there until the violated requirement is just met")
+    if not tips:
+        return (f"best_feasible_on_grid (pi_c {pc:g}, pi_f {pf:g}) is already the best in every direction on "
+                f"this grid: each neighbour has a worse objective. Evaluate it with evaluate_design and propose it; "
+                f"do not move away from it. Refine only if you want to check between grid points next to it.")
+    return ("Better designs can lie only here: " + "; ".join(tips) + ". Moves in other directions make the "
+            "objective worse. Change one variable at a time.")
+
+
 def constraint_map(design: dict, pi_c_range: list[float], pi_f_range: list[float],
                    n_pi_c: int, n_pi_f: int, required_thrust_lbf: float | None,
                    guarantee_points: list[dict] | None, objective: str = "minimum TSFC",
@@ -992,6 +1020,9 @@ def constraint_map(design: dict, pi_c_range: list[float], pi_f_range: list[float
                     status = "; ".join(r["violations"][:2])
                 rows.append([t4, pc, pf, status, round(obj, 5), r["design"]["bypass_ratio"]])
     n_ok = sum(1 for x in rows if str(x[3]).startswith("meets all"))
+    next_step = _refinement_advice(rows, best, pcs, pfs, objective) if best else (
+        "No grid point meets everything: widen the ranges (within the design space), or report which "
+        "requirement binds everywhere.")
     return rounded({
         "objective": objective,
         "columns": ["Tt4_R", "pi_c", "pi_f", "result", "objective_value", "bypass_ratio"],
@@ -1000,10 +1031,5 @@ def constraint_map(design: dict, pi_c_range: list[float], pi_f_range: list[float
         "ranges_used": {"pi_c": pi_c_range, "pi_f": pi_f_range, "Tt4_R": t4s},
         "clamped_to_design_space": clamped,
         "best_feasible_on_grid": best,
-        "next_step": ("Refine around best_feasible_on_grid with evaluate_design: move toward the "
-                      "neighbouring infeasible point and bisect until the tightest requirement is "
-                      "just met. Each requirement usually depends mainly on one variable "
-                      "(afterburning SFC on pi_f, cruise TSFC on pi_c)." if best else
-                      "No grid point meets everything: widen the ranges, or report which requirement "
-                      "binds everywhere."),
+        "next_step": next_step,
     })

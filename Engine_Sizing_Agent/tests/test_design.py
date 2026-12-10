@@ -212,3 +212,13 @@ def test_design_space_is_enforced_when_given():
     assert not any("design space" in v for v in free["violations"])
     m = D.constraint_map(_D, [10, 50], [1.8, 6.0], 5, 3, 5000, _GP, design_space=space)
     assert m["clamped_to_design_space"] and max(r[1] for r in m["rows"]) == 40
+
+
+def test_map_advice_points_only_where_the_objective_improves():
+    m = D.constraint_map(_D, [10, 40], [1.8, 6.0], 7, 9, 5000, _GP)
+    b = m["best_feasible_on_grid"]
+    assert "Better designs can lie only here" in m["next_step"] or "already the best" in m["next_step"]
+    # every direction named must be one where the neighbour has a better objective
+    for row in m["rows"]:
+        if row[4] is not None and f"and {row[2]:g} (better" in m["next_step"] and row[1] == b["pi_c"]:
+            assert row[4] < b["objective"]
