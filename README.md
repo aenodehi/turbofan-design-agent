@@ -6,6 +6,12 @@ thermodynamic cycle analysis, one for mechanical and materials feasibility —
 are coordinated by an orchestrating MCP client that walks a designer through
 the sizing process and stops for human approval before finalising anything.
 
+*This project began as my certification project for **Agent Engineering:
+Building Multi-Agent Systems** (Towards AI, Sep 2026,
+[credential](https://academy.towardsai.net/certificates/af8v5jpcz2)) and has
+since been extended into a requirements-driven design agent with a web app,
+physics-based tools and an evaluation harness.*
+
 The current version is a **requirements-driven design agent with a web app**.
 You state requirements — flight condition, thrust, a guarantee table, size and
 temperature limits, an objective — and the agent chooses the design (π_c, π_f,
@@ -26,8 +32,8 @@ synthesis — **it does not compute the physics**.
 *Architecture of the agentic version. Editable source:
 [`docs/ProjectDiagram-agentic.drawio`](docs/ProjectDiagram-agentic.drawio)
 (open in [draw.io](https://app.diagrams.net)); vector copy:
-[`docs/architecture.svg`](docs/architecture.svg). The original course
-version is in [`docs/architecture-v1.png`](docs/architecture-v1.png)
+[`docs/architecture.svg`](docs/architecture.svg). The original version
+(v1) is in [`docs/architecture-v1.png`](docs/architecture-v1.png)
 ([`.drawio`](docs/ProjectDiagram-v1.drawio)).*
 
 ---
