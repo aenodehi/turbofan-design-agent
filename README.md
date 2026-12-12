@@ -212,6 +212,11 @@ PROMPT_DIR=../prompts STATIC_DIR=static DB_PATH=./turbofan.db AWS_REGION=us-east
 | `MODEL_RESULT_CHARS` | 16000 | Tool-result length sent to the model (the UI gets the full result) |
 | `OPIK_API_KEY`, `OPIK_WORKSPACE`, `OPIK_PROJECT_NAME` | unset | Optional tracing to Opik |
 
+Optional third server, `Engine_PyCycle_Agent` (:9003): a two-spool, real-gas
+model on NASA pyCycle that the agent uses once to confirm the chosen design
+point. Add `pycycle=http://127.0.0.1:9003/mcp` to `MCP_SERVERS` to enable it;
+setup, cross-check results and limits are in [docs/pycycle.md](docs/pycycle.md).
+
 In production it runs under Docker Compose behind nginx (HTTPS and basic
 auth); the compose and nginx files live on the deployment host and are not in
 this repository yet.
