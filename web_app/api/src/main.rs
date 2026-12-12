@@ -474,7 +474,7 @@ async fn main() {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
     let servers: Vec<(String, McpClient)> = env(
         "MCP_SERVERS",
-        "cycle=http://cycle:9001/mcp,analysis=http://analysis:9002/mcp",
+        "cycle=http://cycle:9001/mcp,analysis=http://analysis:9002/mcp,pycycle=http://pycycle:9003/mcp",
     )
     .split(',')
     .filter_map(|p| p.split_once('='))
