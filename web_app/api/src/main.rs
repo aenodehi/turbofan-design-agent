@@ -88,6 +88,94 @@ fn builtin_specs(checkpoint: bool) -> Vec<ToolSpecification> {
         .collect()
 }
 
+/// Steps the workflow requires before the agent may finish with a design.
+/// The prompt asks for them; this makes them binding for any model.
+const REQUIRED_STEPS: [(&str, &str); 2] = [
+    ("cycle__run_uncertainty", "the robustness check (workflow step 6)"),
+    ("pycycle__run_design_point", "the higher-fidelity pyCycle check (workflow step 6b)"),
+];
+/// After this many refusals the run may finish anyway; the missing steps are
+/// then recorded in the checkpoint instead of looping on the model's cost.
+const MAX_STEP_REFUSALS: u32 = 2;
+
+/// A tool argument may arrive as a JSON string; return it as JSON.
+fn as_json(v: &Value) -> Value {
+    match v {
+        Value::String(s) => serde_json::from_str(s).unwrap_or(Value::Null),
+        _ => v.clone(),
+    }
+}
+
+/// pi_c, pi_f and Tt4 of the design a tool call or a candidate is about,
+/// wherever they sit: {request:{design:{..}}}, {request:{..}}, {design:{..}} or top level.
+fn design_key(v: &Value) -> Vec<(&'static str, f64)> {
+    let v = as_json(v);
+    let req = v.get("request").map(as_json).unwrap_or(Value::Null);
+    let spots = [req.get("design").cloned(), Some(req.clone()), v.get("design").cloned(), Some(v.clone())];
+    for spot in spots.into_iter().flatten() {
+        let spot = as_json(&spot);
+        let k: Vec<(&'static str, f64)> = ["pi_c", "pi_f", "Tt4"]
+            .iter()
+            .filter_map(|f| spot.get(*f).and_then(|x| x.as_f64().or_else(|| x.as_str().and_then(|s| s.parse().ok()))).map(|x| (*f, x)))
+            .collect();
+        if !k.is_empty() {
+            return k;
+        }
+    }
+    vec![]
+}
+
+/// True if two designs agree on every field both of them give.
+fn same_design(a: &[(&str, f64)], b: &[(&str, f64)]) -> bool {
+    let mut shared = 0;
+    for (fa, va) in a {
+        for (fb, vb) in b {
+            if fa == fb {
+                shared += 1;
+                if (va - vb).abs() > 1e-6 * va.abs().max(1.0) {
+                    return false;
+                }
+            }
+        }
+    }
+    shared > 0 || a.is_empty() || b.is_empty()
+}
+
+/// Required steps not yet done in this run for `candidate` (any design if None).
+/// A step whose tool is not connected (e.g. pyCycle down) is not required.
+fn missing_steps(available: &HashMap<String, Registered>, called: &[(String, Value)], candidate: Option<&Value>) -> Vec<&'static str> {
+    let want = candidate.map(design_key).unwrap_or_default();
+    REQUIRED_STEPS
+        .iter()
+        .filter(|(tool, _)| available.contains_key(*tool))
+        .filter(|(tool, _)| !called.iter().any(|(n, a)| n == tool && same_design(&design_key(a), &want)))
+        .map(|(_, what)| *what)
+        .collect()
+}
+
+/// DeepSeek sometimes leaks its internal tool-call markup into the text
+/// ("<｜DSML｜function_calls ..."). Remove each tag up to its '>' or line end.
+fn strip_tool_markup(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut rest = t;
+    loop {
+        let open = ["<｜DSML｜", "</｜DSML｜"].iter().filter_map(|m| rest.find(m)).min();
+        match open {
+            None => {
+                out.push_str(rest);
+                break;
+            }
+            Some(i) => {
+                out.push_str(&rest[..i]);
+                let tail = &rest[i..];
+                let end = tail.find(|c| c == '>' || c == '\n').map(|j| j + 1).unwrap_or(tail.len());
+                rest = &tail[end..];
+            }
+        }
+    }
+    out.trim_end().to_string()
+}
+
 fn merge_requirements(cur: &mut Value, changes: &Value) {
     if !cur.is_object() {
         *cur = json!({});
@@ -220,6 +308,8 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
     let mut spans: Vec<Value> = vec![];
     let mut input_tokens: i64 = 0;
     let mut stopped = false;
+    let mut called: Vec<(String, Value)> = vec![];
+    let mut step_refusals: u32 = 0;
 
     for _ in 0..st.max_steps {
         if input_tokens > st.max_input_tokens {
@@ -259,9 +349,20 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
 
         if !matches!(resp.stop_reason(), StopReason::ToolUse) {
             msgs.push(msg.clone());
+            let evaluated = called.iter().any(|(n, _)| n == "cycle__evaluate_design");
+            let missing = if workflow_mode && evaluated { missing_steps(&map, &called, None) } else { vec![] };
+            if !missing.is_empty() && step_refusals < MAX_STEP_REFUSALS {
+                step_refusals += 1;
+                let note = format!("Before the final report, call {} for your best design, then write the report.", missing.join(" and "));
+                let ev = json!({"type":"thought","text":format!("[app] {note}")});
+                trace.push(ev.clone());
+                let _ = tx.send(ev).await;
+                msgs.push(Message::builder().role(ConversationRole::User).content(ContentBlock::Text(note)).build().map_err(|e| e.to_string())?);
+                continue;
+            }
             for b in msg.content() {
                 if let ContentBlock::Text(t) = b {
-                    answer.push_str(t);
+                    answer.push_str(&strip_tool_markup(t));
                 }
             }
             break;
@@ -270,6 +371,7 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
         msgs.push(msg.clone());
         for b in msg.content() {
             if let ContentBlock::Text(t) = b {
+                let t = strip_tool_markup(t);
                 if !t.trim().is_empty() {
                     let ev = json!({"type":"thought","text":t});
                     trace.push(ev.clone());
@@ -294,8 +396,20 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
                         (true, format!("Requirements updated. Current requirements: {reqs}"))
                     }
                     "app__request_approval" => {
-                        approval = Some(args.clone());
-                        (true, "Approval requested. Stop here; the user will answer in chat.".to_string())
+                        let missing = missing_steps(&map, &called, args.get("candidate"));
+                        if !missing.is_empty() && step_refusals < MAX_STEP_REFUSALS {
+                            step_refusals += 1;
+                            (false, format!("Not yet: first call {} for this candidate (same pi_c, pi_f, Tt4), then call app__request_approval again.", missing.join(" and ")))
+                        } else {
+                            let mut a = args.clone();
+                            if !missing.is_empty() {
+                                if let Some(o) = a.as_object_mut() {
+                                    o.insert("missing_checks".into(), json!(missing));
+                                }
+                            }
+                            approval = Some(a);
+                            (true, "Approval requested. Stop here; the user will answer in chat.".to_string())
+                        }
                     }
                     name => match map.get(name) {
                         Some(r) => match st.servers[r.server].1.call(&r.original, args.clone()).await {
@@ -305,6 +419,9 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
                         None => (false, format!("unknown tool {name}")),
                     },
                 };
+                if ok {
+                    called.push((tu.name().to_string(), args.clone()));
+                }
                 if st.opik.is_some() {
                     spans.push(opik::tool_span(&trace_id, tu.name(), &ts, &opik::now(), &args, &text, ok));
                 }
@@ -336,7 +453,7 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
                 .map_err(|e| e.to_string())?,
         );
         if let Some(a) = approval {
-            answer = a.get("summary").and_then(|v| v.as_str()).unwrap_or("Approval requested.").to_string();
+            answer = strip_tool_markup(a.get("summary").and_then(|v| v.as_str()).unwrap_or("Approval requested."));
             msgs.push(
                 Message::builder()
                     .role(ConversationRole::Assistant)
@@ -521,4 +638,46 @@ async fn main() {
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.expect("bind");
     axum::serve(listener, app).await.expect("serve");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tools(names: &[&str]) -> HashMap<String, Registered> {
+        names.iter().map(|n| (n.to_string(), Registered { server: 0, original: n.to_string() })).collect()
+    }
+
+    #[test]
+    fn strips_leaked_tool_markup() {
+        assert_eq!(strip_tool_markup("Let me map it. <｜DSML｜function_calls"), "Let me map it.");
+        assert_eq!(strip_tool_markup("a <｜DSML｜invoke name=\"x\">b</｜DSML｜invoke> c"), "a b c");
+        assert_eq!(strip_tool_markup("plain text"), "plain text");
+    }
+
+    #[test]
+    fn design_key_finds_nested_and_string_args() {
+        let a = json!({"request": {"design": {"pi_c": 30, "pi_f": 3.9, "Tt4": 3200}}});
+        assert_eq!(design_key(&a).len(), 3);
+        let b = json!({"request": "{\"pi_c\": 30, \"pi_f\": 3.9, \"Tt4\": 3200}"});
+        assert!(same_design(&design_key(&a), &design_key(&b)));
+        let c = json!({"pi_c": 20, "pi_f": 3.9});
+        assert!(!same_design(&design_key(&a), &design_key(&c)));
+    }
+
+    #[test]
+    fn requires_steps_for_the_candidate_only_when_tools_exist() {
+        let avail = tools(&["cycle__run_uncertainty", "pycycle__run_design_point", "cycle__evaluate_design"]);
+        let cand = json!({"pi_c": 30, "pi_f": 3.9, "Tt4": 3200});
+        assert_eq!(missing_steps(&avail, &[], Some(&cand)).len(), 2);
+        let called = vec![
+            ("cycle__run_uncertainty".to_string(), json!({"request": {"design": {"pi_c": 30, "pi_f": 3.9, "Tt4": 3200}}})),
+            ("pycycle__run_design_point".to_string(), json!({"request": {"pi_c": 20, "pi_f": 3.0, "Tt4": 3200}})),
+        ];
+        // uncertainty done for this design; pyCycle ran for another design
+        assert_eq!(missing_steps(&avail, &called, Some(&cand)), vec!["the higher-fidelity pyCycle check (workflow step 6b)"]);
+        // pyCycle not connected: not required
+        let no_pyc = tools(&["cycle__run_uncertainty"]);
+        assert!(missing_steps(&no_pyc, &called, Some(&cand)).is_empty());
+    }
 }
