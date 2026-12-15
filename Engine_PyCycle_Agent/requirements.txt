@@ -1,0 +1,9 @@
+# pyCycle from NASA's repository at a pinned commit: the 4.4.0 PyPI release
+# fails with numpy 2.5 (array-to-scalar assignment in the CEA thermo).
+om-pycycle @ git+https://github.com/OpenMDAO/pyCycle.git@ee7e16126a7a54b5fe35292c53b7eb4e9572620b
+openmdao==3.45.2
+numpy==2.5.3
+scipy==1.18.1
+fastmcp==4.2.7
+pydantic-settings==2.16.4
+anyio>=4

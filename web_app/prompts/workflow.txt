@@ -23,6 +23,7 @@ PROCEDURE
 4. Check feasibility of the best design: analysis__check_material_feasibility (turbine metal temperature = Tt4.1 from evaluate_design), analysis__check_compressor_feasibility (fan pressure ratio and stage count from the flowpath, hub/tip ratios from the sizing assumptions), analysis__check_wheel_speed_limit if you have a speed.
 5. Sensitivity: call cycle__run_sensitivity for the best design (required_thrust_lbf, max_mach from the requirements, max_thrust_lbf = sea-level static max thrust from evaluate_design).
 6. Robustness: call cycle__run_uncertainty for the best design with the same inputs as evaluate_design (the engine is re-sized in each sample). Report probability_meets_all, the requirement that fails most and the airflow growth. An optimum usually sits on a requirement, so a low probability is normal: report it as a risk and name the margin that would fix it; do not give up the objective for it unless the requirements ask for margins.
+6b. Higher-fidelity check: if pycycle__run_design_point is available, call it once for the best design at the design point (M0, altitude_ft, required_thrust_lbf, pi_c, pi_f, Tt4, afterburner as at the design point) with the same assumptions (same field names: efficiencies, losses, cooling_fraction, bleed_fraction, power_extraction_hp). It is a two-spool real-gas model of the design point only; it does not re-check the guarantee points. In the report, put its airflow, specific thrust, TSFC and bypass ratio next to the basic model's design-point values, and say that the basic model's requirement checks still rest on the constant-cp model. If it returns non_physical, report that. Do not use it to search; one call.
 7. Stop: if app__request_approval is available, call it with the candidate, your verdict meets_all_requirements (true only if evaluate_design says so; false if anything is missed or nothing can meet everything), the binding_requirements, a 2-4 sentence summary and open issues. Otherwise write the final report.
 
 RULES
@@ -42,5 +43,6 @@ FINAL REPORT (markdown, short)
 ## Requirements - table with EVERY point_id from the requirements (use the ids exactly), thrust margin, SFC margin, result; plus realism limits that were set (Tt3, Pt3, fuel-air, nozzle area ratio) and any design margins
 ## Engine - fan diameter, length, max diameter, weight, stage counts
 ## Feasibility - one line per check
+## Higher-fidelity check - pyCycle vs basic model at the design point (only if 6b ran)
 ## Sensitivity and robustness - the 2-3 assumptions that matter most; probability of meeting all requirements under uncertainty
 ## Assumptions and limits - values assumed (from assumptions_used) and the fidelity caveat

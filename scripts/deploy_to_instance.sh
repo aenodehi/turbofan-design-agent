@@ -4,9 +4,11 @@
 #   scripts/deploy_to_instance.sh                 # APP_DIR defaults to ~/turbofan-app
 #   APP_DIR=/srv/turbofan-app scripts/deploy_to_instance.sh
 #
-# Layout on the instance (docker compose services: cycle, analysis, api):
+# Layout on the instance (docker compose services: cycle, analysis, api,
+# and pycycle once it is added to the compose file, see docs/pycycle.md):
 #   $APP_DIR/services/Engine_Sizing_Agent    <- Engine_Sizing_Agent/
 #   $APP_DIR/services/Engine_Analysis_Agent  <- Engine_Analysis_Agent/
+#   $APP_DIR/services/Engine_PyCycle_Agent   <- Engine_PyCycle_Agent/
 #   $APP_DIR/api                             <- web_app/api/   (no target/, no *.db)
 #   $APP_DIR/prompts                         <- web_app/prompts/
 # Never touches .env, nginx config, certificates or .htpasswd, and never deletes
@@ -32,12 +34,19 @@ sync() {  # sync SRC DST, keeping secrets and build output out
 echo "deploying $(git -C "$REPO" rev-parse --short HEAD) to $APP_DIR"
 sync "$REPO/Engine_Sizing_Agent" "$APP_DIR/services/Engine_Sizing_Agent"
 sync "$REPO/Engine_Analysis_Agent" "$APP_DIR/services/Engine_Analysis_Agent"
+sync "$REPO/Engine_PyCycle_Agent" "$APP_DIR/services/Engine_PyCycle_Agent"
 sync "$REPO/web_app/api" "$APP_DIR/api"
 sync "$REPO/web_app/prompts" "$APP_DIR/prompts"
 
 cd "$APP_DIR"
-docker compose build cycle analysis api
-docker compose up -d cycle analysis api
+SERVICES="cycle analysis api"
+if docker compose config --services | grep -qx pycycle; then
+  SERVICES="cycle analysis pycycle api"
+else
+  echo "note: no 'pycycle' service in the compose file yet; see docs/pycycle.md"
+fi
+docker compose build $SERVICES
+docker compose up -d $SERVICES
 
 echo -n "waiting for $API_URL/api/health"
 for i in $(seq 1 90); do

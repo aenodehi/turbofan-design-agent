@@ -1,0 +1,18 @@
+[project]
+name = "engine-pycycle-agent"
+version = "0.1.0"
+description = "MCP server: two-spool mixed-flow afterburning turbofan on NASA pyCycle (design point)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "om-pycycle @ git+https://github.com/OpenMDAO/pyCycle.git@ee7e16126a7a54b5fe35292c53b7eb4e9572620b",
+    "openmdao==3.45.2",
+    "numpy==2.5.3",
+    "scipy==1.18.1",
+    "fastmcp==4.2.7",
+    "pydantic-settings==2.16.4",
+    "anyio>=4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
