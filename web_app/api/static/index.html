@@ -31,6 +31,7 @@ button.x{border:none;background:none;color:var(--mut);padding:0 4px}
 .tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--mut);padding:6px 12px;font-size:14px}
 .tabs button.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:500}
 .tabs button.dot::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:middle}
+#chatcard{position:sticky;bottom:0;z-index:2;box-shadow:0 -6px 12px -6px rgba(0,0,0,.18)}
 .hide{display:none!important}.mut{color:var(--mut)}.small{font-size:12px}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
 .kpi small{display:block;color:var(--mut);font-size:12px}.kpi b{display:block;font:500 22px ui-monospace,monospace;margin-top:4px}.kpi span{font-size:12px;color:var(--mut)}
@@ -60,7 +61,7 @@ details.as summary{cursor:pointer;font-size:14px;font-weight:600}
 .err{color:var(--bad);font-size:12px}
 @media(max-width:800px){body{height:auto}.app{display:block}#grip{display:none}.panes{overflow:visible}}
 </style></head><body>
-<header><b>Turbofan Design Agent</b><span id="status">checking servers…</span><span id="usage"></span></header>
+<header><b>Turbofan Design Agent</b><span id="status">checking servers…</span><span id="model" class="small mut"></span><span id="usage"></span></header>
 <div class="app">
 <aside>
 <section class="card">
@@ -100,7 +101,7 @@ details.as summary{cursor:pointer;font-size:14px;font-weight:600}
 
 <section class="card"><h2>Past runs</h2><div id="runs" class="small mut">none yet</div></section>
 
-<section class="card"><h2>Chat</h2>
+<section class="card" id="chatcard"><h2>Chat</h2>
 <div id="chatmini" class="small mut">Ask about the design or change a requirement, e.g. "raise SL hot thrust to 52,000 lbf". Answers appear in the Chat tab.</div>
 <textarea id="msg" rows="3" placeholder="Ask or change a requirement… (Ctrl+Enter)" style="margin-top:8px"></textarea>
 <div class="row" style="margin-top:6px"><button class="primary" id="send">Send</button></div>
@@ -368,16 +369,18 @@ async function run(payload,chat){
   $("runstate").textContent=chat?"":"Working…";const pend=chat?{role:"assistant",text:"Working…"}:null;if(chat)chatLog.push(pend);
   tab(chat?"chat":"trace");if(chat)renderChat();
   const fail=m=>{if(chat){pend.text="Error: "+m;renderChat()}else $("runstate").textContent="Error: "+m};let ok=false,sid="";
+  let lastId=0,streaming=false,errored=false;try{const q=await (await fetch("api/runs")).json();lastId=q.runs.length?q.runs[0].id:0}catch(e){}
   try{const r=await fetch("api/runs",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
-    if(!r.ok)throw new Error("HTTP "+r.status);const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
+    if(!r.ok)throw new Error("HTTP "+r.status);streaming=true;const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
     for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
       let i;while((i=buf.indexOf("\n\n"))>=0){const c=buf.slice(0,i);buf=buf.slice(i+2);const l=c.split("\n").find(x=>x.startsWith("data:"));if(!l)continue;const e=JSON.parse(l.slice(5));
         if(["tool_call","tool_result","thought","checkpoint"].includes(e.type)){ingest(e);if(!chat||e.type!="thought"){renderTrace();if(e.type!="tool_call"){render();renderIter();renderGeo()}}if(e.type=="checkpoint"){tab("summary")}}
         else if(e.type=="requirements"){setForm(e.data);if(e.reason)$("chatmini").textContent="Requirements updated: "+e.reason}
         else if(e.type=="usage")$("usage").textContent=`${num(e.input_tokens,0)} input tokens this run`;
         else if(e.type=="answer"){if(chat){pend.text=e.text;renderChat();const cb=document.querySelector('.tabs button[data-tab=chat]');if(!cb.classList.contains("on"))cb.classList.add("dot")}else{$("ans").innerHTML=md(e.text);S.report=e.text}}
-        else if(e.type=="error")fail(e.message);else if(e.type=="done"){sid=e.session||"";ok=true}}}
-  }catch(err){fail(String(err))}
+        else if(e.type=="error"){errored=true;fail(e.message)}else if(e.type=="done"){sid=e.session||"";ok=true}}}
+    if(!ok&&streaming&&!errored)throw new Error("stream ended early")
+  }catch(err){if(streaming&&!errored){busy(true);await recover(payload.mode=="free"?"free":"workflow",lastId,chat,pend);busy(false);runs();return}fail(String(err))}
   busy(false);if(chat){if(sid)csession=sid}else if(ok){if(sid)session=sid;$("runstate").textContent="";renderAll();tab(cont&&S.approved?"report":"summary")}runs()}
 function start(){const{r,errs}=getForm();$("formerr").textContent=errs.join(". ");if(errs.length)return;
   session="";csession="";chatLog=[];renderChat();$("ans").innerHTML='<p class="mut">The agent\'s written report appears here.</p>';
@@ -391,16 +394,37 @@ function ask(){const t=$("msg").value.trim();if(!t)return;
 $("go").onclick=start;
 $("new").onclick=()=>{session="";csession="";chatLog=[];renderChat();S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};setForm(DEFAULT_REQ);$("ans").innerHTML="";renderAll();tab("summary")};
 $("send").onclick=ask;$("msg").onkeydown=e=>{if(e.key=="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();ask()}};
-async function status(){try{const r=await (await fetch("api/tools")).json();$("status").textContent=r.errors.length?"server error: "+r.errors.join("; "):r.tools.length+" tools ready";$("status").className=r.errors.length?"bad":"ok"}catch(e){$("status").textContent="API unreachable";$("status").className="bad"}}
+/* Readable name for the Bedrock model id, e.g. "deepseek.v3.2" -> "DeepSeek V3.2". */
+function modelName(id){if(!id)return"";const s=id.toLowerCase();
+  if(s.includes("deepseek"))return"DeepSeek "+(id.match(/v\d+(\.\d+)?/i)||[""])[0].toUpperCase();
+  const c=s.match(/claude-(opus|sonnet|haiku)-(\d+)-(\d+)/);if(c)return"Claude "+c[1][0].toUpperCase()+c[1].slice(1)+" "+c[2]+"."+c[3];
+  if(s.includes("nova"))return"Amazon "+id.split(".").pop().replace(/-v\d.*$/,"").replace(/-/g," ");return id}
+async function status(){try{const r=await (await fetch("api/tools")).json();$("status").textContent=r.errors.length?"server error: "+r.errors.join("; "):r.tools.length+" tools ready";$("status").className=r.errors.length?"bad":"ok";
+  if(r.model){$("model").textContent="Model: "+modelName(r.model);$("model").title=r.model}}catch(e){$("status").textContent="API unreachable";$("status").className="bad"}}
 async function runs(){try{const r=await (await fetch("api/runs")).json();const box=$("runs");box.replaceChildren();if(!r.runs.length){box.textContent="none yet";return}
   r.runs.forEach(x=>{const a=document.createElement("a");const q=x.requirements;let lab=q?`M${q.M0}, ${num(q.altitude_ft,0)} ft, ${num(q.required_thrust_lbf,0)} lbf`:(x.prompt||"").slice(0,34);if(/^APPROVED/.test(x.prompt||""))lab="Approved · "+lab;
     a.innerHTML=`<span>${esc(lab)}</span><span>${esc((x.created||"").slice(5,16))} · ${esc(x.mode)}</span>`;
-    a.onclick=async()=>{
-      const ids=x.session?r.runs.filter(y=>y.session==x.session&&y.mode==x.mode&&y.id<=x.id).map(y=>y.id).sort((p,q)=>p-q):[x.id];
-      S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};let z=null;
-      for(const id of ids){z=await (await fetch("api/runs/"+id)).json();(z.trace||[]).forEach(ingest);if(/^APPROVED/.test(z.prompt||""))S.approved=true}
-      S.report=z.answer||"";session=z.mode=="workflow"?(z.session||""):"";csession="";chatLog=[];renderChat();if(z.requirements)setForm(z.requirements);
-      $("ans").innerHTML=md(z.answer||"");renderAll();tab("summary")};box.append(a)})}catch(e){}}
+    a.onclick=()=>loadRun(x,r.runs);box.append(a)})}catch(e){}}
+/* Load a saved design run (and the earlier runs of its session) into the view. */
+async function loadRun(x,list){
+  const ids=x.session?list.filter(y=>y.session==x.session&&y.mode==x.mode&&y.id<=x.id).map(y=>y.id).sort((p,q)=>p-q):[x.id];
+  S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};let z=null;
+  for(const id of ids){z=await (await fetch("api/runs/"+id)).json();(z.trace||[]).forEach(ingest);if(/^APPROVED/.test(z.prompt||""))S.approved=true}
+  S.report=z.answer||"";session=z.mode=="workflow"?(z.session||""):"";csession="";chatLog=[];renderChat();if(z.requirements)setForm(z.requirements);
+  $("ans").innerHTML=md(z.answer||"");renderAll();tab("summary")}
+/* The live stream can drop while the server keeps working (it saves the run when it ends).
+   Wait for a new saved run of this mode and show it. */
+async function recover(mode,lastId,chat,pend){
+  const t0=Date.now();const note=m=>{if(chat){pend.text=m;renderChat()}else $("runstate").textContent=m};
+  note("Connection lost; the server is still working. Waiting for the run to finish…");
+  while(Date.now()-t0<30*60*1000){
+    await new Promise(r=>setTimeout(r,5000));
+    let list;try{list=(await (await fetch("api/runs")).json()).runs}catch(e){continue}
+    const x=list.find(y=>y.id>lastId&&y.mode==mode);if(!x)continue;
+    if(chat){const z=await (await fetch("api/runs/"+x.id)).json();pend.text=z.answer||"";csession=z.session||csession;renderChat()}
+    else{await loadRun(x,list);$("runstate").textContent="";if(S.approved)tab("report")}
+    return true}
+  note("Connection lost and the run has not finished after 30 minutes. Check Past runs later.");return false}
 (function(){const app=document.querySelector(".app"),g=$("grip");
   const set=w=>{w=Math.max(260,Math.min(640,Math.round(w)));app.style.setProperty("--sw",w+"px");try{localStorage.setItem("sw2",w)}catch(e){}return w};
   try{const w=+localStorage.getItem("sw2");if(w)set(w)}catch(e){}
