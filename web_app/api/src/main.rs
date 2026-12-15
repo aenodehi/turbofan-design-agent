@@ -75,6 +75,7 @@ fn builtin_specs(checkpoint: bool) -> Vec<ToolSpecification> {
             json!({"type":"object","properties":{
                 "candidate":{"type":"object","description":"The proposed design: pi_c, pi_f, Tt4, Tt7, bypass_ratio"},
                 "meets_all_requirements":{"type":"boolean","description":"Your verdict: true only if the latest evaluate_design of this candidate has meets_all_requirements = true. false if any requirement or limit is missed, including when no design in the design space can meet them all"},
+                "off_design_meets_all_requirements":{"type":"boolean","description":"The verdict of pycycle__run_off_design (meets_all_requirements), if it ran: the fixed engine off-design at every guarantee point"},
                 "binding_requirements":{"type":"array","items":{"type":"string"},"description":"The requirement(s) that limit the design, or that cannot be met (e.g. 'max fan diameter 2.5 ft', 'sls_max_ab SFC')"},
                 "summary":{"type":"string","description":"2-4 sentences: what meets, what misses and by how much, what you need decided"},
                 "open_issues":{"type":"array","items":{"type":"string"}}},
@@ -92,8 +93,11 @@ fn builtin_specs(checkpoint: bool) -> Vec<ToolSpecification> {
 /// The prompt asks for them; this makes them binding for any model.
 const REQUIRED_STEPS: [(&str, &str); 2] = [
     ("cycle__run_uncertainty", "the robustness check (workflow step 6)"),
-    ("pycycle__run_design_point", "the higher-fidelity pyCycle check (workflow step 6b)"),
+    ("pycycle__run_off_design", "the pyCycle off-design check (workflow step 6b)"),
 ];
+/// If the off-design tool is not connected, the design-point check stands in for it.
+const FALLBACK_STEP: (&str, &str, &str) = ("pycycle__run_off_design", "pycycle__run_design_point",
+    "the pyCycle design-point check (workflow step 6b)");
 /// After this many refusals the run may finish anyway; the missing steps are
 /// then recorded in the checkpoint instead of looping on the model's cost.
 const MAX_STEP_REFUSALS: u32 = 2;
@@ -145,7 +149,11 @@ fn same_design(a: &[(&str, f64)], b: &[(&str, f64)]) -> bool {
 /// A step whose tool is not connected (e.g. pyCycle down) is not required.
 fn missing_steps(available: &HashMap<String, Registered>, called: &[(String, Value)], candidate: Option<&Value>) -> Vec<&'static str> {
     let want = candidate.map(design_key).unwrap_or_default();
-    REQUIRED_STEPS
+    let mut steps: Vec<(&str, &str)> = REQUIRED_STEPS.to_vec();
+    if !available.contains_key(FALLBACK_STEP.0) {
+        steps.push((FALLBACK_STEP.1, FALLBACK_STEP.2));
+    }
+    steps
         .iter()
         .filter(|(tool, _)| available.contains_key(*tool))
         .filter(|(tool, _)| !called.iter().any(|(n, a)| n == tool && same_design(&design_key(a), &want)))
@@ -667,15 +675,18 @@ mod tests {
 
     #[test]
     fn requires_steps_for_the_candidate_only_when_tools_exist() {
-        let avail = tools(&["cycle__run_uncertainty", "pycycle__run_design_point", "cycle__evaluate_design"]);
+        let avail = tools(&["cycle__run_uncertainty", "pycycle__run_off_design", "cycle__evaluate_design"]);
         let cand = json!({"pi_c": 30, "pi_f": 3.9, "Tt4": 3200});
         assert_eq!(missing_steps(&avail, &[], Some(&cand)).len(), 2);
         let called = vec![
             ("cycle__run_uncertainty".to_string(), json!({"request": {"design": {"pi_c": 30, "pi_f": 3.9, "Tt4": 3200}}})),
-            ("pycycle__run_design_point".to_string(), json!({"request": {"pi_c": 20, "pi_f": 3.0, "Tt4": 3200}})),
+            ("pycycle__run_off_design".to_string(), json!({"request": {"design": {"pi_c": 20, "pi_f": 3.0, "Tt4": 3200}}})),
         ];
-        // uncertainty done for this design; pyCycle ran for another design
-        assert_eq!(missing_steps(&avail, &called, Some(&cand)), vec!["the higher-fidelity pyCycle check (workflow step 6b)"]);
+        // uncertainty done for this design; off-design ran for another design
+        assert_eq!(missing_steps(&avail, &called, Some(&cand)), vec!["the pyCycle off-design check (workflow step 6b)"]);
+        // only the design-point tool connected: it is required instead
+        let dp_only = tools(&["cycle__run_uncertainty", "pycycle__run_design_point"]);
+        assert_eq!(missing_steps(&dp_only, &called, Some(&cand)), vec!["the pyCycle design-point check (workflow step 6b)"]);
         // pyCycle not connected: not required
         let no_pyc = tools(&["cycle__run_uncertainty"]);
         assert!(missing_steps(&no_pyc, &called, Some(&cand)).is_empty());

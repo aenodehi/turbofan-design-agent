@@ -221,7 +221,7 @@ function derive(){
   const evals=ok("evaluate_design").filter(c=>c.data&&c.data.performance).map((c,i)=>({i,args:(c.args&&c.args.request)||{},r:c.data}));
   const sweep=ok("sweep_engine_cycles").pop();
   return{evals,sweep:sweep&&sweep.data,mat:ok("check_material_feasibility"),comp:ok("check_compressor_feasibility"),
-    wheel:ok("check_wheel_speed_limit"),sens:ok("run_sensitivity").pop(),unc:ok("run_uncertainty").pop()}
+    wheel:ok("check_wheel_speed_limit"),sens:ok("run_sensitivity").pop(),unc:ok("run_uncertainty").pop(),od:ok("run_off_design").pop()}
 }
 function chosen(D){if(!D.evals.length)return null;
   if(S.sel>=0&&S.sel<D.evals.length)return D.evals[S.sel];
@@ -251,12 +251,23 @@ function feasHTML(D){const rows=[];
   D.comp.forEach(c=>{const d=c.data,o=d.n_outside_range;rows.push([o?"p-warn":"p-ok",o?"Review":"OK",`Compressor: ${d.n_within_range} of ${d.n_within_range+o} checks in range.`,(d.findings||[]).filter(f=>f.status!="within_range").map(f=>f.message).join(" ")])});
   D.wheel.forEach(c=>{const d=c.data,ex=d.status=="exceeds_limit";rows.push([ex?"p-bad":"p-ok",ex?"Exceeds":"OK",`${esc(d.component)} wheel speed ${num(d.wheel_speed_ft_per_sec,0)} vs ${num(d.allowable_ft_per_sec,0)} ft/s allowable.`,d.message])});
   return rows.length?rows.map(([c,t,m,tt])=>`<div class="feas"><span class="pill ${c}">${t}</span><span title="${esc(tt||"")}">${m}</span></div>`).join(""):'<p class="mut small">No feasibility checks in this run yet.</p>'}
+/* Off-design check (pyCycle): the fixed engine at every guarantee point, beside the basic model's result. */
+function offDesignHTML(D,req){const o=D.od&&D.od.data;if(!o)return"";
+  if(o.non_physical)return`<section class="card" style="margin-bottom:12px"><h2>Off-design check (pyCycle)</h2><p class="small bad">${esc(o.message||"No engine found for this design.")}</p></section>`;
+  if(!o.points)return"";const basic={};((req&&req.points)||[]).forEach(p=>basic[p.point_id]=p);
+  const ctl=p=>p.control?esc(p.control.replace(/; /g," · ")):"";
+  return`<section class="card" style="margin-bottom:12px"><h2>Off-design check (pyCycle)<span class="sp"></span><span class="small ${o.meets_all_requirements?"ok":"bad"}">${o.n_points_meeting_all} / ${o.n_points} points meet all</span></h2>
+<p class="mut small" style="margin:0 0 6px">The designed engine (fixed areas and maps) at each point's own operating point. More realistic than the basic model above, which re-runs the design cycle at every point. Engine sized by ${esc(o.engine_scale&&o.engine_scale.sizing_point)}, ${num(o.engine_scale&&o.engine_scale.design_airflow_lbm_per_sec,0)} lbm/s at the design point.</p>
+<div class="scroll"><table><thead><tr><th>Point</th><th>Basic model</th><th class="n">Thrust margin</th><th class="n">TSFC</th><th class="n">SFC margin</th><th>Off-design</th><th class="n">BPR</th><th class="n">Fan speed</th><th>Control</th></tr></thead><tbody>`+
+  o.points.map(p=>`<tr><td>${esc(p.point_id)}</td><td>${basic[p.point_id]?pass(basic[p.point_id]):"—"}</td>${p.error?`<td colspan="3" class="small bad">${esc(p.error)}</td><td>${pass(p)}</td><td colspan="3"></td>`:
+    `<td class="n">${sgn(p.thrust_margin_pct)}</td><td class="n">${num(p.tsfc,3)}</td><td class="n">${sgn(p.sfc_margin_pct)}</td><td>${pass(p)}</td><td class="n">${num(p.bypass_ratio,2)}</td><td class="n">${num(p.fan_corrected_speed_pct,0)}%</td><td class="small">${ctl(p)}</td>`}</tr>`).join("")+
+  `</tbody></table></div><p class="mut small" style="margin:6px 0 0">pyCycle's SFC reads 4–13% low against published engines (Validation tab), so SFC margins here are optimistic until the assumptions are calibrated.</p></section>`}
 function render(){
   const D=derive(),el=$("sum"),ch=chosen(D);let h="";
   if(S.ckpt){const c=S.ckpt.candidate||{};
     h+=`<section class="card banner ${S.approved?"done":""}" style="margin-bottom:12px"><div style="flex:1 1 380px"><h2 style="margin:0 0 4px;font-size:16px">${S.approved?"Approved":"Proposed"} design: π_c ${esc(c.pi_c)}, π_f ${esc(c.pi_f)}, Tt4 ${esc(c.Tt4)} °R${c.bypass_ratio!=null?", α "+num(c.bypass_ratio,2):""}</h2>
 ${S.ckpt.meets_all_requirements===true?`<p style="margin:0 0 6px"><span class="pill p-ok">Meets all requirements</span>${(S.ckpt.binding_requirements||[]).length?` <span class="small">binding: ${esc(S.ckpt.binding_requirements.join(", "))}</span>`:""}</p>`:S.ckpt.meets_all_requirements===false?`<p style="margin:0 0 6px"><span class="pill p-bad">Does not meet all requirements</span>${(S.ckpt.binding_requirements||[]).length?` <span class="small">missed: ${esc(S.ckpt.binding_requirements.join(", "))}</span>`:""}</p>`:""}
-<p style="margin:0;font-size:13px">${esc(S.ckpt.summary||"")}</p>${(S.ckpt.open_issues||[]).length?`<ul class="small" style="margin:6px 0 0;padding-left:18px">${S.ckpt.open_issues.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}${(S.ckpt.missing_checks||[]).length?`<p class="small bad" style="margin:6px 0 0">Not done before approval: ${S.ckpt.missing_checks.map(esc).join("; ")}.</p>`:""}</div>
+${S.ckpt.off_design_meets_all_requirements===true?`<p style="margin:0 0 6px"><span class="pill p-ok">Off-design (pyCycle): meets all</span></p>`:S.ckpt.off_design_meets_all_requirements===false?`<p style="margin:0 0 6px"><span class="pill p-bad">Off-design (pyCycle): does not meet all</span></p>`:""}<p style="margin:0;font-size:13px">${esc(S.ckpt.summary||"")}</p>${(S.ckpt.open_issues||[]).length?`<ul class="small" style="margin:6px 0 0;padding-left:18px">${S.ckpt.open_issues.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}${(S.ckpt.missing_checks||[]).length?`<p class="small bad" style="margin:6px 0 0">Not done before approval: ${S.ckpt.missing_checks.map(esc).join("; ")}.</p>`:""}</div>
 ${S.approved?"":`<div class="row"><button class="ok" id="approve">Approve design</button><button id="more">Keep iterating</button></div>`}</section>`}
   if(!ch){el.innerHTML=h+(S.calls.length?'<p class="mut">No evaluated design yet. The Trace tab shows progress.</p>':'<p class="mut">Enter the requirements and press Design engine.</p>');bind();return}
   const r=ch.r,P=r.performance,E=r.engine_size,req=r.requirements;
@@ -273,6 +284,7 @@ ${S.approved?"":`<div class="row"><button class="ok" id="approve">Approve design
 <p class="mut small" style="margin:8px 0 0">Design point M ${esc(r.design.M0)}, ${num(r.design.altitude_ft,0)} ft (T₀ ${num(r.design.T0_R,1)} °R, P₀ ${num(r.design.P0_psia,3)} psia), afterburner ${r.design.afterburner_on?"on":"off"}. Engine sized by ${esc(E.sized_by)}.</p></section>`;
   h+=`<section class="card" style="margin-bottom:12px"><h2>Compliance by guarantee point</h2>${req?`<div class="scroll"><table><thead><tr><th>Point</th><th class="n">Net thrust, lbf</th><th class="n">Thrust margin</th><th class="n">TSFC</th><th class="n">SFC margin</th><th>Result</th></tr></thead><tbody>`+
     req.points.map(p=>`<tr><td title="${esc(p.notes||p.error||"")}">${esc(p.point_id)}</td>${p.error?`<td colspan="4" class="small bad">${esc(p.error)}</td>`:`<td class="n">${num(p.net_thrust_lbf,0)}</td>`}${p.error?"":`<td class="n">${sgn(p.thrust_margin_pct)}</td><td class="n">${num(p.tsfc,3)}</td><td class="n">${sgn(p.sfc_margin_pct)}</td>`}<td>${pass(p)}</td></tr>`).join("")+`</tbody></table></div><p class="mut small" style="margin:6px 0 0">Each point is computed at its own Mach, altitude and temperature. Hover a point for notes.</p>`:'<p class="mut small">No guarantee table in this run.</p>'}</section>`;
+  h+=offDesignHTML(D,req);
   const sens=D.sens&&D.sens.data;
   h+=checksHTML(r,D);
   h+=`<div class="cols"><section class="card"><h2>Feasibility</h2>${feasHTML(D)}</section><section class="card"><h2>Sensitivity to assumptions</h2>${sens?`<div class="scroll"><table><thead><tr><th>Assumption change</th><th class="n">Δ TSFC</th><th class="n">Δ Airflow</th><th class="n">Δ Fan Ø</th><th class="n">Δ Weight</th></tr></thead><tbody>`+
