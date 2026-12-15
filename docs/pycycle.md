@@ -104,11 +104,55 @@ What this shows: the basic model's closer F100 SFC came partly from two errors c
 If the `pycycle` service is down, the API lists it under `errors` and the
 agent runs as before without step 6b.
 
+## Off-design (step 2): `run_off_design`
+
+The basic model checks each guarantee point by re-running the **design**
+calculation there with the same π_c and π_f (its own note calls this "an
+on-design approximation, not off-design matching"). A real engine is fixed
+once it is built: at each flight condition and throttle setting it finds its
+own operating point. Its fan and compressor pressure ratios, bypass ratio and
+spool speeds all change.
+
+`pycycle__run_off_design` does that matching (`Engine_PyCycle_Agent/src/app/offdesign.py`):
+
+1. **Fix the engine.** It designs the engine dry at the design point. That fixes every flow area, the nozzle throat and the component-map scalars (pyCycle's generic fan, compressor and turbine maps, scaled to this design).
+2. **Find the operating point at each guarantee point.** pyCycle solves for the airflow that passes the fixed nozzle throat, the bypass ratio that matches mixer static pressures, and the spool speeds that balance shaft power.
+3. **Control:**
+   - **Full power:** Tt4 max. If `limits.Tt3_max_R` would be exceeded, Tt4 is reduced to hold Tt3 at the limit, as an engine control does at high Mach.
+   - **Partial and minimum power:** throttled to the required thrust (main burner dry, afterburner Tt7 when lit).
+   - **Afterburner lit:** the core runs as when dry, and the nozzle throat opens to pass the hotter flow (variable nozzle).
+4. **Size:** the engine is scaled to just meet every full-power thrust requirement, like the basic model's "size" mode.
+
+It uses NASA's tabular Jet-A gas properties (`AIR_JETA_TAB_SPEC`), which agree with the CEA model within about 0.5% and are about 4 times faster. A 10-point table takes about 80 s. Hard points are reached by stepping from the nearest point already solved.
+
+### The default guarantee table, design π_c 30, π_f 3.9, Tt4 3,200 °R
+
+Margins are thrust / SFC; a positive margin beats the requirement. Limits: Tt3 1,700 °R, Pt3 600 psia, f 0.067, A9/A8 3.0.
+
+| Point | Basic model | | pyCycle off-design | | BPR | Fan speed | Tt3, °R |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| max_augmented_SL_std | +1.6% / +6.6% | Pass | +20.0% / +3.6% | Pass | 2.42 | 91% | 1335 |
+| min_nonaugmented_SL_std | +4.9% / -15.1% | Fail | -0.0% / +29.4% | Pass | 2.47 | 90% | 1311 |
+| max_augmented_SL_hot | +11.4% / +11.0% | Pass | +10.5% / +1.3% | Pass | 2.56 | 88% | 1361 |
+| max_nonaugmented_SL_hot | +15.1% / -0.3% | Fail | +0.0% / +28.7% | Pass | 2.56 | 88% | 1361 |
+| max_augmented_45k_M1p2 | +0.0% / +4.3% | Pass | +30.3% / +7.2% | Pass | 2.38 | 93% | 1324 |
+| max_augmented_45k_M1p2_hot | +5.0% / +7.2% | Pass | +25.2% / +7.6% | Pass | 2.43 | 91% | 1341 |
+| partial_augmented_65k_M2p7 | non-physical | Fail | -0.0% / -4.9%; nozzle A9/A8 3.137 above limit 3 | Fail | 4.20 | 65% | 1633 |
+| partial_augmented_65k_M2p61_hot | non-physical | Fail | -0.0% / -4.1% | Fail | 4.21 | 65% | 1637 |
+| partial_nonaugmented_36150_M0p85 | +107.7% / +2.8% | Pass | +0.0% / +35.8% | Pass | 2.86 | 83% | 1014 |
+| partial_nonaugmented_15k_M0p50 | +317.4% / +6.4% | Pass | -0.0% / +34.9% | Pass | 3.41 | 74% | 978 |
+
+Basic model sized by `max_augmented_45k_M1p2`; pyCycle by `max_nonaugmented_SL_hot`.
+
+**What this shows:**
+- **The two Mach 2.7 / 65,000 ft points are physical.** The basic model calls them non-physical (negative bypass ratio), and in the deployed app the agent concluded they were impossible. The matched engine runs there: the fan slows to about 65% corrected speed, the bypass ratio rises to about 4.2, Tt3 stays under its limit, and the afterburner gives the required thrust. They miss SFC by 4–5%, and one point exceeds the nozzle area-ratio limit (3.14 against 3.0). These are real, small misses, not impossibilities.
+- **The engine is sized by a different point.** Sea-level hot-day dry thrust, not the Mach 1.2 afterburning point, because the matched engine's thrust changes with flight condition differently from the basic model's.
+- **The SFC margins at dry points (about +29 to +36%) are optimistic.** Part of that is real: real gas properties (about −13% TSFC), and throttling the matched engine. Part comes from the default assumptions: no duct losses, ideal nozzle, generic maps. The Validation tab shows pyCycle's SFC 4–13% below published engine data, so read these margins with that in mind until the assumptions are calibrated (work plan item 2).
+
+### Not yet done in step 2
+- The agent does not call `run_off_design` yet. Its workflow step 6b and the approval guard still use `run_design_point`. Wiring the agent to use off-design for the final verdict is the next change.
+- Benchmark answer keys from pyCycle (`evals/ground_truth.py`): about 80 s per design makes a brute-force grid expensive. It needs a coarser grid or a cached surrogate.
+
 ## Not yet done
 
-- Off-design with component maps (step 2). The maps are already in the model.
-  Next is a `run_off_design` tool and then requirement checks at the guarantee
-  points with a fixed engine.
-- Benchmark answer keys from pyCycle (`evals/ground_truth.py`). This needs
-  step 2, because the guarantee points are off-design.
 - Calibration of the default assumptions against engine data (item 2).

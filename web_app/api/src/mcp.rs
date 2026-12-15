@@ -27,7 +27,7 @@ impl McpClient {
             .http
             .post(&self.url)
             .header("Accept", "application/json, text/event-stream")
-            .timeout(Duration::from_secs(120))
+            .timeout(Duration::from_secs(360)) // pyCycle off-design can take a few minutes
             .json(body);
         if !sid.is_empty() {
             req = req.header("mcp-session-id", sid).header("mcp-protocol-version", PROTOCOL);

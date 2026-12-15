@@ -45,16 +45,39 @@ HP_NMECH_RPM = 14000.0
 
 
 class MixedFlowTurbofan2S(pyc.Cycle):
-    """Design-point cycle. Options: size_by_thrust, afterburner_on."""
+    """Design point (design=True) or one off-design operating point (design=False).
+
+    Design options: size_by_thrust, afterburner_on.
+    Off-design options (the engine's areas and map scalars come from a design run):
+      core_control  what the main-burner fuel flow is set by: "Tt4" (burner exit
+                    temperature), "Tt3" (compressor exit temperature limit) or "Fn"
+                    (net thrust, for throttled points)
+      ab_control    with the afterburner lit: "Tt7" or "Fn"
+      fixed_W       airflow is given (afterburner lit: the nozzle throat opens so the
+                    engine upstream runs as when dry); otherwise airflow is solved so the
+                    nozzle throat equals its design area
+    """
 
     def initialize(self):
         self.options.declare("size_by_thrust", default=True, types=bool)
         self.options.declare("afterburner_on", default=False, types=bool)
+        self.options.declare("core_control", default="Tt4", values=("Tt4", "Tt3", "Fn"))
+        self.options.declare("ab_control", default="Tt7", values=("Tt7", "Fn"))
+        self.options.declare("fixed_W", default=False, types=bool)
+        self.options.declare("thermo", default="CEA", values=("CEA", "TABULAR"))
         super().initialize()
 
     def setup(self):
-        self.options["thermo_method"] = "CEA"
-        self.options["thermo_data"] = pyc.species_data.janaf
+        # CEA: chemical equilibrium (design tool). TABULAR: NASA's precomputed Jet-A
+        # tables, several times faster (used for the many off-design solves).
+        if self.options["thermo"] == "TABULAR":
+            self.options["thermo_method"] = "TABULAR"
+            self.options["thermo_data"] = pyc.AIR_JETA_TAB_SPEC
+            fuel = "FAR"
+        else:
+            self.options["thermo_method"] = "CEA"
+            self.options["thermo_data"] = pyc.species_data.janaf
+            fuel = FUEL
         by_thrust = self.options["size_by_thrust"]
         ab_on = self.options["afterburner_on"]
 
@@ -67,7 +90,7 @@ class MixedFlowTurbofan2S(pyc.Cycle):
         self.add_subsystem("hpc", pyc.Compressor(map_data=pyc.HPCMap, map_extrap=True),
                            promotes_inputs=[("Nmech", "HP_Nmech")])
         self.add_subsystem("bld3", pyc.BleedOut(bleed_names=["cool3", "cust"]))
-        self.add_subsystem("burner", pyc.Combustor(fuel_type=FUEL))
+        self.add_subsystem("burner", pyc.Combustor(fuel_type=fuel))
         self.add_subsystem("hpt", pyc.Turbine(map_data=pyc.HPTMap, map_extrap=True,
                                               bleed_names=["cool3"]),
                            promotes_inputs=[("Nmech", "HP_Nmech")])
@@ -76,7 +99,7 @@ class MixedFlowTurbofan2S(pyc.Cycle):
         self.add_subsystem("lpt_duct", pyc.Duct())          # sets core Mach at the mixer (M6)
         self.add_subsystem("mixer", pyc.Mixer(designed_stream=1))
         self.add_subsystem("mixer_duct", pyc.Duct())        # mixer total-pressure loss
-        self.add_subsystem("afterburner", pyc.Combustor(fuel_type=FUEL))
+        self.add_subsystem("afterburner", pyc.Combustor(fuel_type=fuel))
         self.add_subsystem("nozz", pyc.Nozzle(nozzType="CD", lossCoef="Cfg"))
         self.add_subsystem("lp_shaft", pyc.Shaft(num_ports=2), promotes_inputs=[("Nmech", "LP_Nmech")])
         self.add_subsystem("hp_shaft", pyc.Shaft(num_ports=2), promotes_inputs=[("Nmech", "HP_Nmech")])
@@ -114,6 +137,11 @@ class MixedFlowTurbofan2S(pyc.Cycle):
         c("fc.Fl_O:stat:P", "nozz.Ps_exhaust")              # full expansion, P9 = P0
 
         bal = self.add_subsystem("balance", om.BalanceComp())
+        if not self.options["design"]:
+            self._off_design_balances(bal, ab_on)
+            self._solver()
+            super().setup()
+            return
         if by_thrust:
             bal.add_balance("W", units="lbm/s", eq_units="lbf", lower=1.0, upper=2000.0, val=150.0)
             c("balance.W", "fc.W")
@@ -134,7 +162,38 @@ class MixedFlowTurbofan2S(pyc.Cycle):
         bal.add_balance("hpt_PR", val=3.0, lower=1.001, upper=12.0, eq_units="hp", rhs_val=0.0)
         c("balance.hpt_PR", "hpt.PR")
         c("hp_shaft.pwr_net", "balance.lhs:hpt_PR")
+        self._solver()
+        super().setup()
 
+    def _off_design_balances(self, bal, ab_on):
+        c = self.connect
+        if not self.options["fixed_W"]:
+            bal.add_balance("W", units="lbm/s", eq_units="inch**2", lower=1.0, upper=3000.0, val=100.0)
+            c("balance.W", "fc.W")
+            c("nozz.Throat:stat:area", "balance.lhs:W")
+        bal.add_balance("BPR", lower=0.01, upper=10.0, eq_units="psi", val=0.6)
+        c("balance.BPR", "splitter.BPR")
+        c("mixer.Fl_I1_calc:stat:P", "balance.lhs:BPR")
+        c("bypass_duct.Fl_O:stat:P", "balance.rhs:BPR")
+        core = self.options["core_control"]
+        lhs, units = {"Tt4": ("burner.Fl_O:tot:T", "degR"), "Tt3": ("hpc.Fl_O:tot:T", "degR"),
+                      "Fn": ("perf.Fn", "lbf")}[core]
+        bal.add_balance("FAR_core", eq_units=units, lower=1e-4, upper=0.06, val=0.025)
+        c("balance.FAR_core", "burner.Fl_I:FAR")
+        c(lhs, "balance.lhs:FAR_core")
+        if ab_on:
+            lhs, units = {"Tt7": ("afterburner.Fl_O:tot:T", "degR"), "Fn": ("perf.Fn", "lbf")}[self.options["ab_control"]]
+            bal.add_balance("FAR_ab", eq_units=units, lower=1e-4, upper=0.08, val=0.03)
+            c("balance.FAR_ab", "afterburner.Fl_I:FAR")
+            c(lhs, "balance.lhs:FAR_ab")
+        bal.add_balance("LP_Nmech", val=LP_NMECH_RPM, units="rpm", lower=500.0, upper=40000.0, eq_units="hp", rhs_val=0.0)
+        c("balance.LP_Nmech", "LP_Nmech")
+        c("lp_shaft.pwr_net", "balance.lhs:LP_Nmech")
+        bal.add_balance("HP_Nmech", val=HP_NMECH_RPM, units="rpm", lower=500.0, upper=60000.0, eq_units="hp", rhs_val=0.0)
+        c("balance.HP_Nmech", "HP_Nmech")
+        c("hp_shaft.pwr_net", "balance.lhs:HP_Nmech")
+
+    def _solver(self):
         newton = self.nonlinear_solver = om.NewtonSolver()
         newton.options["atol"] = 1e-6
         newton.options["rtol"] = 1e-10
@@ -148,10 +207,21 @@ class MixedFlowTurbofan2S(pyc.Cycle):
         newton.linesearch.options["bound_enforcement"] = "scalar"
         newton.linesearch.options["iprint"] = -1
         self.linear_solver = om.DirectSolver(assemble_jac=True)
-        super().setup()
 
 
 # ---------------------------------------------------------------- helpers
+
+def free_stream_totals(M0: float, alt_ft: float, dT_F: float = 0.0) -> tuple[float, float]:
+    """Approximate free-stream total pressure (psia) and temperature (deg R) from the
+    1976 standard atmosphere; used only as solver starting guesses."""
+    if alt_ft <= 36089:
+        P0, T0 = 14.696 * (1 - 6.8756e-6 * alt_ft) ** 5.2559, 518.67 - 0.003566 * alt_ft
+    else:
+        P0, T0 = 3.2835 * math.exp(-(alt_ft - 36089) / 20806.0), 389.97
+    T0 += dT_F
+    k = 1 + 0.2 * M0 * M0
+    return P0 * k ** 3.5, T0 * k
+
 
 def ram_recovery(M0: float, pi_d_max: float) -> float:
     """Same as the Mattingly model: pi_d = pi_d_max * eta_R (MIL-E-5008B)."""
@@ -202,18 +272,30 @@ def _first_eff(inp: dict) -> dict:
     }
 
 
-def _slot(by_thrust: bool, ab_on: bool) -> _Slot:
-    key = (by_thrust, ab_on)
+def _slot(by_thrust: bool, ab_on: bool, thermo: str = "CEA") -> _Slot:
+    key = (by_thrust, ab_on, thermo)
     if key not in _slots:
         p = om.Problem(reports=False)
-        p.model = MixedFlowTurbofan2S(design=True, size_by_thrust=by_thrust, afterburner_on=ab_on)
+        p.model = MixedFlowTurbofan2S(design=True, size_by_thrust=by_thrust, afterburner_on=ab_on, thermo=thermo)
         p.setup(check=False)
         p.set_solver_print(level=-1)
         ref = dict(REFERENCE, afterburner_on=ab_on)
         if not by_thrust:
             ref["required_thrust_lbf"] = None
-        _guesses(p, ref, 1.0, ab_on, by_thrust)
-        ok, bad, eff = _solve_here(p, ref, _first_eff(ref), ab_on, by_thrust, refine=True)
+        # The mixer's internal pressure guess decides whether Newton starts well;
+        # try a few (the right one differs between gas models and options).
+        p.final_setup()
+        start = p.model._outputs.asarray().copy()
+        for fc_fixed, ptot in ((False, None), (True, 50.0), (False, 10.0), (True, 10.0), (False, 25.0)):
+            p.model._outputs.asarray()[:] = start
+            _guesses(p, ref, 1.0, ab_on, by_thrust)
+            if fc_fixed:                      # the original fixed guesses
+                p["fc.balance.Pt"], p["fc.balance.Tt"] = 14.7, 520.0
+            if ptot is not None:
+                p["mixer.balance.P_tot"] = ptot
+            ok, bad, eff = _solve_here(p, ref, _first_eff(ref), ab_on, by_thrust, refine=True)
+            if ok:
+                break
         if not ok:
             raise RuntimeError("pyCycle reference design did not converge: " + "; ".join(bad))
         _slots[key] = _Slot(p, p.model._outputs.asarray().copy(), ref, eff)
@@ -266,9 +348,10 @@ def _guesses(p, inp: dict, scale: float, ab_on: bool, by_thrust: bool) -> None:
         p["balance.FAR_ab"] = 0.035
     p["balance.hpt_PR"] = max(1.5, min(6.0, pi_hpc ** 0.55))
     p["balance.lpt_PR"] = max(1.3, min(6.0, inp["pi_f"] ** 0.9))
-    p["fc.balance.Pt"] = 14.7
-    p["fc.balance.Tt"] = 520.0
-    p["mixer.balance.P_tot"] = 50.0
+    pt0, tt0 = free_stream_totals(inp["M0"], inp["altitude_ft"], inp.get("delta_T_F", 0.0))
+    p["fc.balance.Pt"] = pt0
+    p["fc.balance.Tt"] = tt0
+    p["mixer.balance.P_tot"] = pt0 * inp["pi_f"] * 0.9
 
 
 def _set_inputs(p, inp: dict, eff: dict, ab_on: bool, by_thrust: bool) -> None:
@@ -341,8 +424,7 @@ STATIONS = [
 ]
 
 
-def run_design_point(inp: dict) -> dict:
-    """Run the design point. `inp` holds the request fields (see schemas)."""
+def _prepare(inp: dict) -> tuple[dict, bool, bool]:
     by_thrust = inp.get("required_thrust_lbf") is not None
     ab_on = bool(inp["afterburner_on"])
     if inp["pi_c"] <= inp["pi_f"]:
@@ -352,31 +434,42 @@ def run_design_point(inp: dict) -> dict:
     inp = dict(inp, M0=max(inp["M0"], 0.001))               # pyCycle needs a small Mach for static
     if by_thrust:
         inp["airflow_lbm_per_sec"] = None
+    return inp, by_thrust, ab_on
 
-    with _lock:
-        t0 = time.monotonic()
-        slot = _slot(by_thrust, ab_on)
-        p = slot.problem
-        bad = ["not run"]
-        for n_steps in (1, 4, 12):
-            p.model._outputs.asarray()[:] = slot.state
-            eff, ok = dict(slot.eff), True
-            for k in range(1, n_steps + 1):
-                last = k == n_steps
-                ok, bad, eff = _solve_here(p, _blend(slot.inp, inp, k / n_steps), eff,
-                                           ab_on, by_thrust, refine=last)
-                if not ok or time.monotonic() - t0 > TIME_BUDGET_S:
-                    break
-            if ok:
-                slot.state = p.model._outputs.asarray().copy()
-                slot.inp, slot.eff = inp, eff
-                return _collect(p, inp, ab_on)
-            if time.monotonic() - t0 > TIME_BUDGET_S:
-                break
+
+def _solve_design_locked(inp: dict, by_thrust: bool, ab_on: bool, thermo: str = "CEA"):
+    """Solve the design point; caller holds _lock. Returns the solved problem."""
+    t0 = time.monotonic()
+    slot = _slot(by_thrust, ab_on, thermo)
+    p = slot.problem
+    bad = ["not run"]
+    for n_steps in (1, 4, 12):
         p.model._outputs.asarray()[:] = slot.state
-        raise ValueError("non-physical or unsolved design: pyCycle did not converge ("
-                         + "; ".join(bad) + "). Check that the inputs give a physical engine, "
-                         "e.g. a lower fan pressure ratio for this compressor pressure ratio.")
+        eff, ok = dict(slot.eff), True
+        for k in range(1, n_steps + 1):
+            last = k == n_steps
+            ok, bad, eff = _solve_here(p, _blend(slot.inp, inp, k / n_steps), eff,
+                                       ab_on, by_thrust, refine=last)
+            if not ok or time.monotonic() - t0 > TIME_BUDGET_S:
+                break
+        if ok:
+            slot.state = p.model._outputs.asarray().copy()
+            slot.inp, slot.eff = inp, eff
+            return p
+        if time.monotonic() - t0 > TIME_BUDGET_S:
+            break
+    p.model._outputs.asarray()[:] = slot.state
+    raise ValueError("non-physical or unsolved design: pyCycle did not converge ("
+                     + "; ".join(bad) + "). Check that the inputs give a physical engine, "
+                     "e.g. a lower fan pressure ratio for this compressor pressure ratio.")
+
+
+def run_design_point(inp: dict) -> dict:
+    """Run the design point. `inp` holds the request fields (see schemas)."""
+    inp, by_thrust, ab_on = _prepare(inp)
+    with _lock:
+        p = _solve_design_locked(inp, by_thrust, ab_on)
+        return _collect(p, inp, ab_on)
 
 
 def _collect(p, inp: dict, ab_on: bool) -> dict:
