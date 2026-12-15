@@ -61,7 +61,7 @@ details.as summary{cursor:pointer;font-size:14px;font-weight:600}
 .err{color:var(--bad);font-size:12px}
 @media(max-width:800px){body{height:auto}.app{display:block}#grip{display:none}.panes{overflow:visible}}
 </style></head><body>
-<header><b>Turbofan Design Agent</b><span id="status">checking servers…</span><span id="usage"></span></header>
+<header><b>Turbofan Design Agent</b><span id="status">checking servers…</span><span id="model" class="small mut"></span><span id="usage"></span></header>
 <div class="app">
 <aside>
 <section class="card">
@@ -394,7 +394,13 @@ function ask(){const t=$("msg").value.trim();if(!t)return;
 $("go").onclick=start;
 $("new").onclick=()=>{session="";csession="";chatLog=[];renderChat();S={calls:[],thoughts:[],ckpt:null,sel:-1,view:"tradeoff",report:"",approved:false};setForm(DEFAULT_REQ);$("ans").innerHTML="";renderAll();tab("summary")};
 $("send").onclick=ask;$("msg").onkeydown=e=>{if(e.key=="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();ask()}};
-async function status(){try{const r=await (await fetch("api/tools")).json();$("status").textContent=r.errors.length?"server error: "+r.errors.join("; "):r.tools.length+" tools ready";$("status").className=r.errors.length?"bad":"ok"}catch(e){$("status").textContent="API unreachable";$("status").className="bad"}}
+/* Readable name for the Bedrock model id, e.g. "deepseek.v3.2" -> "DeepSeek V3.2". */
+function modelName(id){if(!id)return"";const s=id.toLowerCase();
+  if(s.includes("deepseek"))return"DeepSeek "+(id.match(/v\d+(\.\d+)?/i)||[""])[0].toUpperCase();
+  const c=s.match(/claude-(opus|sonnet|haiku)-(\d+)-(\d+)/);if(c)return"Claude "+c[1][0].toUpperCase()+c[1].slice(1)+" "+c[2]+"."+c[3];
+  if(s.includes("nova"))return"Amazon "+id.split(".").pop().replace(/-v\d.*$/,"").replace(/-/g," ");return id}
+async function status(){try{const r=await (await fetch("api/tools")).json();$("status").textContent=r.errors.length?"server error: "+r.errors.join("; "):r.tools.length+" tools ready";$("status").className=r.errors.length?"bad":"ok";
+  if(r.model){$("model").textContent="Model: "+modelName(r.model);$("model").title=r.model}}catch(e){$("status").textContent="API unreachable";$("status").className="bad"}}
 async function runs(){try{const r=await (await fetch("api/runs")).json();const box=$("runs");box.replaceChildren();if(!r.runs.length){box.textContent="none yet";return}
   r.runs.forEach(x=>{const a=document.createElement("a");const q=x.requirements;let lab=q?`M${q.M0}, ${num(q.altitude_ft,0)} ft, ${num(q.required_thrust_lbf,0)} lbf`:(x.prompt||"").slice(0,34);if(/^APPROVED/.test(x.prompt||""))lab="Approved · "+lab;
     a.innerHTML=`<span>${esc(lab)}</span><span>${esc((x.created||"").slice(5,16))} · ${esc(x.mode)}</span>`;

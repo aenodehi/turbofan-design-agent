@@ -553,7 +553,7 @@ async fn tools(State(st): State<Arc<AppState>>) -> Json<Value> {
             Err(e) => errors.push(format!("{key}: {e}")),
         }
     }
-    Json(json!({"tools": out, "errors": errors}))
+    Json(json!({"tools": out, "errors": errors, "model": st.model}))
 }
 
 async fn list_runs(State(st): State<Arc<AppState>>) -> Json<Value> {
