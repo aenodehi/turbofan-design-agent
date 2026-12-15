@@ -1,0 +1,382 @@
+{
+ "generated": "2026-12-15",
+ "script": "evals/compare_pycycle.py",
+ "run_seconds": 329,
+ "models": {
+  "basic": "Mattingly single-spool, constant cp (Engine_Sizing_Agent)",
+  "pycycle": "NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent)"
+ },
+ "engine_conditions": "Sea-level static, standard day; cooling 12% and bleed 1.5% of core air; fan pressure ratio solved in each model so its bypass ratio equals the published one.",
+ "case_conditions": "Same inputs and assumptions in both models; airflow 100 lbm/s.",
+ "engines": [
+  {
+   "engine": "F100-PW-229",
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 17800.0,
+     "basic": 19336.0,
+     "basic_err_pct": 8.6,
+     "pycycle": 19614.0,
+     "pycycle_err_pct": 10.2
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.76,
+     "basic": 0.825,
+     "basic_err_pct": 8.5,
+     "pycycle": 0.66,
+     "pycycle_err_pct": -13.2
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 29100.0,
+     "basic": 29872.0,
+     "basic_err_pct": 2.7,
+     "pycycle": 30633.0,
+     "pycycle_err_pct": 5.3
+    }
+   ],
+   "inputs": {
+    "opr": 32.0,
+    "bpr": 0.36,
+    "airflow_lbm_per_sec": 248.0,
+    "Tt4_R": 2920.0,
+    "Tt4_note": "published turbine inlet 1,350 C"
+   },
+   "fan_pr_solved": {
+    "basic": 4.15,
+    "pycycle": 4.32,
+    "published": null
+   },
+   "sources": [
+    "Pratt & Whitney F100-PW-229 fact sheet (FIU ALLSTAR mirror)",
+    "Wikipedia F100 (airflow 248 lb/s, SFC 0.76)"
+   ]
+  },
+  {
+   "engine": "F110-GE-129",
+   "rows": [
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 29000.0,
+     "basic": 31091.0,
+     "basic_err_pct": 7.2,
+     "pycycle": 31908.0,
+     "pycycle_err_pct": 10.0
+    }
+   ],
+   "inputs": {
+    "opr": 30.4,
+    "bpr": 0.76,
+    "airflow_lbm_per_sec": 270.0,
+    "Tt4_R": 3000.0,
+    "Tt4_note": "estimate (not published)"
+   },
+   "fan_pr_solved": {
+    "basic": 3.63,
+    "pycycle": 3.77,
+    "published": null
+   },
+   "sources": [
+    "GE Aerospace F110 datasheet (thrust class, length, airflow, diameter, BPR)",
+    "OPR 30.4 is the F110-GE-100 value (Wikipedia)"
+   ]
+  },
+  {
+   "engine": "EJ200",
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 13500.0,
+     "basic": 14979.0,
+     "basic_err_pct": 11.0,
+     "pycycle": 15291.0,
+     "pycycle_err_pct": 13.3
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.775,
+     "basic": 0.886,
+     "basic_err_pct": 14.3,
+     "pycycle": 0.745,
+     "pycycle_err_pct": -3.9
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 20250.0,
+     "basic": 21488.0,
+     "basic_err_pct": 6.1,
+     "pycycle": 21976.0,
+     "pycycle_err_pct": 8.5
+    }
+   ],
+   "inputs": {
+    "opr": 26.0,
+    "bpr": 0.4,
+    "airflow_lbm_per_sec": 170.0,
+    "Tt4_R": 3240.0,
+    "Tt4_note": "published turbine inlet 1,800 K"
+   },
+   "fan_pr_solved": {
+    "basic": 4.85,
+    "pycycle": 5.03,
+    "published": 4.2
+   },
+   "sources": [
+    "Rolls-Royce / Eurojet data via Wikipedia (thrust, OPR, BPR, airflow 75-77 kg/s, SFC 0.74-0.81)",
+    "Purdue AAE engine table (length, diameter, weight)",
+    "fan pressure ratio 4.2 published (used as a cross-check)"
+   ]
+  }
+ ],
+ "cases": [
+  {
+   "case": "Cruise M0.9 36k dry",
+   "basic": {
+    "Fs": 47.3934,
+    "tsfc": 0.8455,
+    "bpr": 2.3567,
+    "f": 0.0374
+   },
+   "pycycle": {
+    "Fs": 46.683,
+    "tsfc": 0.7287,
+    "bpr": 2.4209,
+    "f": 0.0323
+   },
+   "diff_pct": {
+    "Fs": -1.5,
+    "tsfc": -13.8,
+    "bpr": 2.7
+   }
+  },
+  {
+   "case": "Cruise M0.9 36k AB",
+   "basic": {
+    "Fs": 107.5776,
+    "tsfc": 1.9279,
+    "bpr": 2.3567,
+    "f": 0.0374
+   },
+   "pycycle": {
+    "Fs": 109.212,
+    "tsfc": 1.769,
+    "bpr": 2.4209,
+    "f": 0.0323
+   },
+   "diff_pct": {
+    "Fs": 1.5,
+    "tsfc": -8.2,
+    "bpr": 2.7
+   }
+  },
+  {
+   "case": "Cruise M0.9 high OPR",
+   "basic": {
+    "Fs": 62.2475,
+    "tsfc": 0.9086,
+    "bpr": 1.238,
+    "f": 0.0352
+   },
+   "pycycle": {
+    "Fs": 61.266,
+    "tsfc": 0.7741,
+    "bpr": 1.2873,
+    "f": 0.0301
+   },
+   "diff_pct": {
+    "Fs": -1.6,
+    "tsfc": -14.8,
+    "bpr": 4.0
+   }
+  },
+  {
+   "case": "Cruise M0.9 low OPR",
+   "basic": {
+    "Fs": 34.4747,
+    "tsfc": 0.8156,
+    "bpr": 3.5979,
+    "f": 0.0359
+   },
+   "pycycle": {
+    "Fs": 33.853,
+    "tsfc": 0.6993,
+    "bpr": 3.6526,
+    "f": 0.0306
+   },
+   "diff_pct": {
+    "Fs": -1.8,
+    "tsfc": -14.3,
+    "bpr": 1.5
+   }
+  },
+  {
+   "case": "Sea-level static dry",
+   "basic": {
+    "Fs": 69.1509,
+    "tsfc": 0.6961,
+    "bpr": 1.6092,
+    "f": 0.0349
+   },
+   "pycycle": {
+    "Fs": 68.599,
+    "tsfc": 0.5863,
+    "bpr": 1.6748,
+    "f": 0.0299
+   },
+   "diff_pct": {
+    "Fs": -0.8,
+    "tsfc": -15.8,
+    "bpr": 4.1
+   }
+  },
+  {
+   "case": "Sea-level static AB",
+   "basic": {
+    "Fs": 114.3116,
+    "tsfc": 1.7818,
+    "bpr": 1.6092,
+    "f": 0.0349
+   },
+   "pycycle": {
+    "Fs": 115.566,
+    "tsfc": 1.636,
+    "bpr": 1.6737,
+    "f": 0.0299
+   },
+   "diff_pct": {
+    "Fs": 1.1,
+    "tsfc": -8.2,
+    "bpr": 4.0
+   }
+  },
+  {
+   "case": "SLS hot day (+40 F) dry",
+   "basic": {
+    "Fs": 72.2872,
+    "tsfc": 0.7435,
+    "bpr": 1.2349,
+    "f": 0.0334
+   },
+   "pycycle": {
+    "Fs": 71.66,
+    "tsfc": 0.6191,
+    "bpr": 1.304,
+    "f": 0.0284
+   },
+   "diff_pct": {
+    "Fs": -0.9,
+    "tsfc": -16.7,
+    "bpr": 5.6
+   }
+  },
+  {
+   "case": "Supersonic M1.6 40k AB",
+   "basic": {
+    "Fs": 110.9793,
+    "tsfc": 1.7982,
+    "bpr": 0.9801,
+    "f": 0.0322
+   },
+   "pycycle": {
+    "Fs": 113.132,
+    "tsfc": 1.6365,
+    "bpr": 1.0509,
+    "f": 0.0272
+   },
+   "diff_pct": {
+    "Fs": 1.9,
+    "tsfc": -9.0,
+    "bpr": 7.2
+   }
+  },
+  {
+   "case": "Supersonic M1.6 40k dry",
+   "basic": {
+    "Fs": 45.8603,
+    "tsfc": 1.0375,
+    "bpr": 1.7987,
+    "f": 0.037
+   },
+   "pycycle": {
+    "Fs": 44.854,
+    "tsfc": 0.8959,
+    "bpr": 1.9008,
+    "f": 0.0324
+   },
+   "diff_pct": {
+    "Fs": -2.2,
+    "tsfc": -13.7,
+    "bpr": 5.7
+   }
+  },
+  {
+   "case": "M0.9 with cooling + bleed",
+   "basic": {
+    "Fs": 47.7403,
+    "tsfc": 0.8771,
+    "bpr": 1.7785,
+    "f": 0.0374
+   },
+   "pycycle": {
+    "Fs": 46.832,
+    "tsfc": 0.7425,
+    "bpr": 1.8949,
+    "f": 0.028
+   },
+   "diff_pct": {
+    "Fs": -1.9,
+    "tsfc": -15.3,
+    "bpr": 6.5
+   }
+  },
+  {
+   "case": "M0.9 with power extraction",
+   "basic": {
+    "Fs": 48.0225,
+    "tsfc": 0.8672,
+    "bpr": 2.2297,
+    "f": 0.0374
+   },
+   "pycycle": {
+    "Fs": 47.305,
+    "tsfc": 0.7474,
+    "bpr": 2.2917,
+    "f": 0.0323
+   },
+   "diff_pct": {
+    "Fs": -1.5,
+    "tsfc": -13.8,
+    "bpr": 2.8
+   }
+  },
+  {
+   "case": "Low Tt4 2800 R",
+   "basic": {
+    "Fs": 41.9142,
+    "tsfc": 0.8517,
+    "bpr": 2.1554,
+    "f": 0.0313
+   },
+   "pycycle": {
+    "Fs": 40.929,
+    "tsfc": 0.7153,
+    "bpr": 2.1733,
+    "f": 0.0258
+   },
+   "diff_pct": {
+    "Fs": -2.4,
+    "tsfc": -16.0,
+    "bpr": 0.8
+   }
+  }
+ ]
+}
