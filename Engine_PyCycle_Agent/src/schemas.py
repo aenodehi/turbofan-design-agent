@@ -54,3 +54,21 @@ class PyCycleDesignRequest(BaseModel):
         if self.afterburner_on and self.Tt7 <= self.Tt4 * 0.6:
             raise ValueError("Tt7 is too low for a lit afterburner")
         return self
+
+
+class GuaranteePointIn(BaseModel):
+    """One requirement row, as in the guarantee table."""
+    point_id: str
+    power_setting: str = Field(..., description="e.g. 'Maximum augmented', 'Partial nonaugmented', 'Maximum augmented (Std +40 F)'")
+    mach: float = Field(..., ge=0.0, le=3.0)
+    altitude_ft: float = Field(..., ge=0.0, le=70000.0)
+    min_net_thrust_lbf: Optional[float] = Field(None, gt=0)
+    max_sfc: Optional[float] = Field(None, gt=0)
+    delta_T_F: Optional[float] = Field(None, ge=-60.0, le=60.0, description="Hot/cold day offset; if omitted, parsed from power_setting")
+
+
+class OffDesignRequest(BaseModel):
+    design: PyCycleDesignRequest = Field(..., description="The chosen design, same fields as run_design_point; the engine is designed dry at this point and sized from the guarantee table")
+    guarantee_points: list[GuaranteePointIn] = Field(..., min_length=1, max_length=20)
+    limits: Optional[dict] = Field(None, description="Realism limits: Tt3_max_R (also used as the control limit), Pt3_max_psia, f_overall_max, nozzle_area_ratio_max")
+    design_margins: Optional[dict] = Field(None, description="Required margins in percent: {thrust_pct, sfc_pct}")
