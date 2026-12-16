@@ -184,6 +184,142 @@ fn strip_tool_markup(t: &str) -> String {
     out.trim_end().to_string()
 }
 
+/// Older tool results are replaced by a short summary before each model call:
+/// every step re-sends the whole history, so full old results made long runs
+/// cost several times more tokens than their iterations needed.
+const KEEP_FULL_RESULTS: usize = 4;
+const COMPACT_MARK: &str = "[older result, shortened to save tokens";
+
+fn short(v: &Value) -> String {
+    match v {
+        Value::Number(n) => n.as_f64().map(|x| if x.fract() == 0.0 { format!("{x:.0}") } else { format!("{x:.4}") }).unwrap_or_default(),
+        Value::String(s) => s.chars().take(160).collect(),
+        Value::Bool(b) => b.to_string(),
+        Value::Null => "null".into(),
+        other => other.to_string().chars().take(160).collect(),
+    }
+}
+
+/// A few hundred characters that keep what later steps need from a tool result.
+fn summarize_result(name: &str, text: &str) -> String {
+    let v: Value = match serde_json::from_str(text) {
+        Ok(v) => v,
+        Err(_) => return format!("{} {COMPACT_MARK}] {}", name, text.chars().take(500).collect::<String>()),
+    };
+    let mut out = vec![];
+    if let Some(d) = v.get("design").and_then(|d| d.as_object()) {
+        let keys = ["pi_c", "pi_f", "Tt4_R", "Tt4", "bypass_ratio", "afterburner_on"];
+        let parts: Vec<String> = keys.iter().filter_map(|k| d.get(*k).map(|x| format!("{k}={}", short(x)))).collect();
+        if !parts.is_empty() {
+            out.push(format!("design: {}", parts.join(", ")));
+        }
+    }
+    if let Some(obj) = v.as_object() {
+        for (k, x) in obj {
+            let wanted = matches!(k.as_str(), "meets_all_requirements" | "non_physical" | "message" | "error"
+                | "n_points" | "n_points_meeting_all" | "next_step" | "best" | "probability_meets_all"
+                | "tsfc" | "specific_thrust" | "bypass_ratio" | "airflow_lbm_per_sec" | "net_thrust_lbf");
+            if wanted {
+                out.push(format!("{k}: {}", short(x)));
+            }
+        }
+        if let Some(viol) = obj.get("violations").and_then(|x| x.as_array()) {
+            let vs: Vec<String> = viol.iter().take(8).map(short).collect();
+            out.push(format!("violations: {}", vs.join("; ")));
+        }
+        let points = obj.get("points").or_else(|| obj.get("requirements").and_then(|r| r.get("points")));
+        if let Some(ps) = points.and_then(|x| x.as_array()) {
+            let rows: Vec<String> = ps.iter().take(12).map(|p| {
+                let id = p.get("point_id").map(short).unwrap_or_default();
+                if let Some(e) = p.get("error") {
+                    format!("{id}: {}", short(e).chars().take(80).collect::<String>())
+                } else {
+                    let tm = p.get("thrust_margin_pct").map(short).unwrap_or("-".into());
+                    let sm = p.get("sfc_margin_pct").map(short).unwrap_or("-".into());
+                    format!("{id}: thrust {tm}%, sfc {sm}%")
+                }
+            }).collect();
+            out.push(format!("points (margins): {}", rows.join("; ")));
+        }
+    }
+    if out.is_empty() {
+        out.push(text.chars().take(500).collect());
+    }
+    format!("{name} {COMPACT_MARK}; call the tool again if you need the full result]\n{}", out.join("\n"))
+}
+
+/// Replace all but the last KEEP_FULL_RESULTS tool results with summaries.
+fn compact_history(msgs: &mut [Message]) {
+    let mut names: HashMap<String, String> = HashMap::new();
+    for m in msgs.iter() {
+        for b in m.content() {
+            if let ContentBlock::ToolUse(tu) = b {
+                names.insert(tu.tool_use_id().to_string(), tu.name().to_string());
+            }
+        }
+    }
+    let total: usize = msgs.iter().map(|m| m.content().iter().filter(|b| matches!(b, ContentBlock::ToolResult(_))).count()).sum();
+    if total <= KEEP_FULL_RESULTS {
+        return;
+    }
+    let mut to_compact = total - KEEP_FULL_RESULTS;
+    for m in msgs.iter_mut() {
+        if to_compact == 0 {
+            break;
+        }
+        if !m.content().iter().any(|b| matches!(b, ContentBlock::ToolResult(_))) {
+            continue;
+        }
+        let mut changed = false;
+        let mut blocks = vec![];
+        for b in m.content() {
+            match b {
+                ContentBlock::ToolResult(tr) if to_compact > 0 => {
+                    to_compact -= 1;
+                    let text: String = tr.content().iter().filter_map(|c| if let ToolResultContentBlock::Text(t) = c { Some(t.as_str()) } else { None }).collect();
+                    if text.contains(COMPACT_MARK) {
+                        blocks.push(b.clone());
+                        continue;
+                    }
+                    let name = names.get(tr.tool_use_id()).cloned().unwrap_or_default();
+                    let mut nb = ToolResultBlock::builder().tool_use_id(tr.tool_use_id()).content(ToolResultContentBlock::Text(summarize_result(&name, &text)));
+                    if let Some(st) = tr.status() {
+                        nb = nb.status(st.clone());
+                    }
+                    match nb.build() {
+                        Ok(nb) => {
+                            blocks.push(ContentBlock::ToolResult(nb));
+                            changed = true;
+                        }
+                        Err(_) => blocks.push(b.clone()),
+                    }
+                }
+                _ => blocks.push(b.clone()),
+            }
+        }
+        if changed {
+            if let Ok(nm) = Message::builder().role(m.role().clone()).set_content(Some(blocks)).build() {
+                *m = nm;
+            }
+        }
+    }
+}
+
+/// Add a note from the app as user text. Bedrock needs user and assistant turns
+/// to alternate, so after tool results (a user turn) the note joins that turn.
+fn push_user_note(msgs: &mut Vec<Message>, note: &str) -> Result<(), String> {
+    if let Some(last) = msgs.last_mut() {
+        if matches!(last.role(), ConversationRole::User) {
+            let mut blocks = last.content().to_vec();
+            blocks.push(ContentBlock::Text(note.to_string()));
+            *last = Message::builder().role(ConversationRole::User).set_content(Some(blocks)).build().map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+    }
+    msgs.push(Message::builder().role(ConversationRole::User).content(ContentBlock::Text(note.to_string())).build().map_err(|e| e.to_string())?);
+    Ok(())
+}
+
 fn merge_requirements(cur: &mut Value, changes: &Value) {
     if !cur.is_object() {
         *cur = json!({});
@@ -319,12 +455,32 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
     let mut called: Vec<(String, Value)> = vec![];
     let mut step_refusals: u32 = 0;
 
+    let mut final_turn = false;
     for _ in 0..st.max_steps {
         if input_tokens > st.max_input_tokens {
-            answer = format!("Stopped: this run used {input_tokens} input tokens, above the {} budget. Ask me to continue if you want more iterations.", st.max_input_tokens);
-            stopped = true;
-            break;
+            if workflow_mode && !final_turn {
+                // One last turn to finish with a verdict instead of stopping mid-run.
+                final_turn = true;
+                let note = if checkpoint {
+                    "The run's token budget is used up. Do not call any more design or analysis tools. Call app__request_approval now with your best design so far, your verdict and the results you already have (including any off-design check); the user can choose Keep iterating."
+                } else {
+                    "The run's token budget is used up. Do not call any more tools. Write the final report now for your best design so far, from the results you already have."
+                };
+                let ev = json!({"type":"thought","text":format!("[app] {note}")});
+                trace.push(ev.clone());
+                let _ = tx.send(ev).await;
+                push_user_note(&mut msgs, note)?;
+            } else if input_tokens > st.max_input_tokens + st.max_input_tokens / 5 || !workflow_mode {
+                answer = if checkpoint {
+                    format!("Stopped: this run used {input_tokens} input tokens, above the {} budget, before the agent could request approval. Start a new run, or narrow the requirements.", st.max_input_tokens)
+                } else {
+                    format!("Stopped: this run used {input_tokens} input tokens, above the {} budget.", st.max_input_tokens)
+                };
+                stopped = true;
+                break;
+            }
         }
+        compact_history(&mut msgs);
         let t0 = opik::now();
         let resp = st
             .bedrock
@@ -358,7 +514,7 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
         if !matches!(resp.stop_reason(), StopReason::ToolUse) {
             msgs.push(msg.clone());
             let evaluated = called.iter().any(|(n, _)| n == "cycle__evaluate_design");
-            let missing = if workflow_mode && evaluated { missing_steps(&map, &called, None) } else { vec![] };
+            let missing = if workflow_mode && evaluated && !final_turn { missing_steps(&map, &called, None) } else { vec![] };
             if !missing.is_empty() && step_refusals < MAX_STEP_REFUSALS {
                 step_refusals += 1;
                 let note = format!("Before the final report, call {} for your best design, then write the report.", missing.join(" and "));
@@ -397,6 +553,9 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
                 let _ = tx.send(ev).await;
                 let ts = opik::now();
                 let (ok, text) = match tu.name() {
+                    n if final_turn && n != "app__request_approval" => {
+                        (false, "Token budget used up: only app__request_approval can be called now (or write the final report).".to_string())
+                    }
                     "app__update_requirements" => {
                         merge_requirements(&mut reqs, args.get("changes").unwrap_or(&Value::Null));
                         st.sessions.lock().await.reqs.insert(sid.clone(), reqs.clone());
@@ -405,7 +564,7 @@ async fn agent(st: Arc<AppState>, req: RunReq, tx: mpsc::Sender<Value>) -> Resul
                     }
                     "app__request_approval" => {
                         let missing = missing_steps(&map, &called, args.get("candidate"));
-                        if !missing.is_empty() && step_refusals < MAX_STEP_REFUSALS {
+                        if !missing.is_empty() && step_refusals < MAX_STEP_REFUSALS && !final_turn {
                             step_refusals += 1;
                             (false, format!("Not yet: first call {} for this candidate (same pi_c, pi_f, Tt4), then call app__request_approval again.", missing.join(" and ")))
                         } else {
@@ -632,7 +791,7 @@ async fn main() {
         guardrails: std::fs::read_to_string(env("PROMPT_DIR", "/app/prompts") + "/guardrails.txt").unwrap_or_default(),
         opik: opik::Opik::from_env().map(Arc::new),
         max_steps: env("MAX_STEPS", "40").parse().unwrap_or(40),
-        max_input_tokens: env("MAX_RUN_INPUT_TOKENS", "800000").parse().unwrap_or(800_000),
+        max_input_tokens: env("MAX_RUN_INPUT_TOKENS", "1000000").parse().unwrap_or(1_000_000),
         model_result_chars: env("MODEL_RESULT_CHARS", "16000").parse().unwrap_or(16_000),
     });
 
@@ -654,6 +813,59 @@ mod tests {
 
     fn tools(names: &[&str]) -> HashMap<String, Registered> {
         names.iter().map(|n| (n.to_string(), Registered { server: 0, original: n.to_string() })).collect()
+    }
+
+    fn tool_round(id: &str, name: &str, result: &str) -> (Message, Message) {
+        use aws_sdk_bedrockruntime::types::ToolUseBlock;
+        let tu = ToolUseBlock::builder().tool_use_id(id).name(name).input(aws_smithy_types::Document::Null).build().unwrap();
+        let a = Message::builder().role(ConversationRole::Assistant).content(ContentBlock::ToolUse(tu)).build().unwrap();
+        let tr = ToolResultBlock::builder().tool_use_id(id).content(ToolResultContentBlock::Text(result.into())).status(ToolResultStatus::Success).build().unwrap();
+        let u = Message::builder().role(ConversationRole::User).content(ContentBlock::ToolResult(tr)).build().unwrap();
+        (a, u)
+    }
+
+    fn result_text(m: &Message) -> String {
+        m.content().iter().filter_map(|b| if let ContentBlock::ToolResult(tr) = b {
+            Some(tr.content().iter().filter_map(|c| if let ToolResultContentBlock::Text(t) = c { Some(t.clone()) } else { None }).collect::<String>())
+        } else { None }).collect()
+    }
+
+    #[test]
+    fn compacts_all_but_the_last_results() {
+        let eval = json!({"design": {"pi_c": 30, "pi_f": 3.9, "Tt4_R": 3200, "bypass_ratio": 2.11},
+            "meets_all_requirements": false, "violations": ["min_nonaugmented_SL_std: SFC"],
+            "requirements": {"points": [{"point_id": "p1", "thrust_margin_pct": 1.6, "sfc_margin_pct": -15.1}]},
+            "stations": vec![json!({"x": "y"}); 300]}).to_string();
+        let mut msgs = vec![Message::builder().role(ConversationRole::User).content(ContentBlock::Text("go".into())).build().unwrap()];
+        for i in 0..6 {
+            let (a, u) = tool_round(&format!("t{i}"), "cycle__evaluate_design", &eval);
+            msgs.push(a);
+            msgs.push(u);
+        }
+        compact_history(&mut msgs);
+        let texts: Vec<String> = msgs.iter().map(result_text).filter(|t| !t.is_empty()).collect();
+        assert_eq!(texts.len(), 6);
+        for t in &texts[..2] {
+            assert!(t.contains(COMPACT_MARK) && t.contains("pi_c=30") && t.contains("p1: thrust 1.6000%, sfc -15.1000%"));
+            assert!(t.len() < 800, "summary too long: {}", t.len());
+        }
+        for t in &texts[2..] {
+            assert_eq!(t, &eval);
+        }
+        compact_history(&mut msgs);                       // idempotent
+        assert_eq!(msgs.iter().map(result_text).filter(|t| t.contains(COMPACT_MARK)).count(), 2);
+    }
+
+    #[test]
+    fn note_joins_a_trailing_user_turn() {
+        let (a, u) = tool_round("t0", "x", "{}");
+        let mut msgs = vec![a, u];
+        push_user_note(&mut msgs, "budget").unwrap();
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[1].content().len(), 2);
+        msgs.push(Message::builder().role(ConversationRole::Assistant).content(ContentBlock::Text("ok".into())).build().unwrap());
+        push_user_note(&mut msgs, "again").unwrap();
+        assert_eq!(msgs.len(), 4);
     }
 
     #[test]
