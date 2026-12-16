@@ -149,8 +149,8 @@ Basic model sized by `max_augmented_45k_M1p2`; pyCycle by `max_nonaugmented_SL_h
 - **The engine is sized by a different point.** Sea-level hot-day dry thrust, not the Mach 1.2 afterburning point, because the matched engine's thrust changes with flight condition differently from the basic model's.
 - **The SFC margins at dry points (about +29 to +36%) are optimistic.** Part of that is real: real gas properties (about −13% TSFC), and throttling the matched engine. Part comes from the default assumptions: no duct losses, ideal nozzle, generic maps. The Validation tab shows pyCycle's SFC 4–13% below published engine data, so read these margins with that in mind until the assumptions are calibrated (work plan item 2).
 
-### Not yet done in step 2
-- The agent does not call `run_off_design` yet. Its workflow step 6b and the approval guard still use `run_design_point`. Wiring the agent to use off-design for the final verdict is the next change.
+### Agent use and what is still open
+- **The agent now uses it.** Workflow step 6b calls `run_off_design` once for the final design, and the approval guard requires it (or `run_design_point` if only that tool is connected). The approval carries `off_design_meets_all_requirements` next to the basic verdict, and the Summary tab shows an **Off-design check (pyCycle)** card with both results per point.
 - Benchmark answer keys from pyCycle (`evals/ground_truth.py`): about 80 s per design makes a brute-force grid expensive. It needs a coarser grid or a cached surrogate.
 
 ## Not yet done

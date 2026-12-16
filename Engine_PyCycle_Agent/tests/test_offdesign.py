@@ -63,6 +63,7 @@ def test_high_mach_points_are_physical_off_design(table_result):
         r = rows[pid]
         assert r["bypass_ratio"] > 1.0
         assert r["net_thrust_lbf"] == pytest.approx(r["required_min_thrust_lbf"], rel=2e-3)
+        assert r["meets_thrust"] is True                  # throttled to the requirement
         assert r["fan_corrected_speed_pct"] < 90          # fan slows down at high inlet temperature
 
 
