@@ -42,6 +42,16 @@ DESIGN_MN = {
     "hpc": 0.2442, "bld3": 0.30, "burner": 0.1025, "hpt": 0.365, "lpt": 0.4127,
     "bypass_duct": 0.4463, "mixer_duct": 0.4463, "afterburner": 0.1025,
 }
+# Losses the cycle would otherwise treat as ideal. Defaults come from the
+# calibration against published engine data (evals/calibrate_pycycle.py);
+# any request may override them.
+CAL = {
+    "bypass_duct_loss": 0.0,        # bypass duct total-pressure loss, dPt/Pt
+    "core_duct_loss": 0.0,          # LPT exit to mixer, dPt/Pt
+    "nozzle_cfg": 1.0,              # nozzle gross thrust coefficient
+    "cooling_work_fraction": 1.0,   # share of cooling air that does work in the HPT (1 = all enters at rotor inlet)
+}
+
 # Design shaft speeds only scale the component maps (used later off-design).
 LP_NMECH_RPM = 9500.0
 HP_NMECH_RPM = 14000.0
@@ -254,6 +264,7 @@ REFERENCE = dict(
     pi_M_max=0.98, pi_n=0.98, eta_b=0.99, eta_AB=0.95,
     bleed_fraction=0.0, cooling_fraction=0.0, power_extraction_hp=0.0,
 )
+REFERENCE.update(CAL)
 _GEOMETRIC = {"pi_c", "pi_f", "required_thrust_lbf", "airflow_lbm_per_sec"}
 TIME_BUDGET_S = 75.0
 
@@ -430,14 +441,14 @@ def _set_inputs(p, inp: dict, eff: dict, ab_on: bool, by_thrust: bool) -> None:
     p.set_val("hpt.eff", eff["hpt"])
     p.set_val("lpt.eff", eff["lpt"])
     p.set_val("burner.dPqP", 1 - inp["pi_b"])
-    p.set_val("bypass_duct.dPqP", 0.0)
-    p.set_val("lpt_duct.dPqP", 0.0)
+    p.set_val("bypass_duct.dPqP", inp.get("bypass_duct_loss", CAL["bypass_duct_loss"]))
+    p.set_val("lpt_duct.dPqP", inp.get("core_duct_loss", CAL["core_duct_loss"]))
     p.set_val("mixer_duct.dPqP", 1 - inp["pi_M_max"])
     p.set_val("nozz.dPqP", 1 - inp["pi_n"])
-    p.set_val("nozz.Cfg", 1.0)
+    p.set_val("nozz.Cfg", inp.get("nozzle_cfg", CAL["nozzle_cfg"]))
     p.set_val("bld3.cool3:frac_W", inp["cooling_fraction"])
     p.set_val("bld3.cust:frac_W", inp["bleed_fraction"])
-    p.set_val("hpt.cool3:frac_P", 1.0)                       # enters at rotor inlet (4.1), does work
+    p.set_val("hpt.cool3:frac_P", inp.get("cooling_work_fraction", CAL["cooling_work_fraction"]))
     p.set_val("hp_shaft.HPX", inp["power_extraction_hp"], units="hp")
     p.set_val("hp_shaft.fracLoss", 1 - inp["eta_m"])
     p.set_val("lp_shaft.fracLoss", 1 - inp["eta_m"])
