@@ -29,6 +29,7 @@ import re
 import time
 
 from . import model as M
+from .model import CAL
 
 REF_AIRFLOW = 100.0                     # lbm/s at the design point; results are rescaled
 THERMO = "TABULAR"                      # NASA Jet-A tables: several times faster than CEA
@@ -135,14 +136,14 @@ def _set_od_inputs(po, d: dict, design: dict, pt: dict, ab: str | None) -> None:
     po.set_val("fc.dTs", pt["delta_T_F"], units="degR")
     po.set_val("inlet.ram_recovery", M.ram_recovery(pt["M0"], design["pi_d_max"]))
     po.set_val("burner.dPqP", 1 - design["pi_b"])
-    po.set_val("bypass_duct.dPqP", 0.0)
-    po.set_val("lpt_duct.dPqP", 0.0)
+    po.set_val("bypass_duct.dPqP", design.get("bypass_duct_loss", CAL["bypass_duct_loss"]))
+    po.set_val("lpt_duct.dPqP", design.get("core_duct_loss", CAL["core_duct_loss"]))
     po.set_val("mixer_duct.dPqP", 1 - design["pi_M_max"])
     po.set_val("nozz.dPqP", 1 - design["pi_n"])
-    po.set_val("nozz.Cfg", 1.0)
+    po.set_val("nozz.Cfg", design.get("nozzle_cfg", CAL["nozzle_cfg"]))
     po.set_val("bld3.cool3:frac_W", design["cooling_fraction"])
     po.set_val("bld3.cust:frac_W", design["bleed_fraction"])
-    po.set_val("hpt.cool3:frac_P", 1.0)
+    po.set_val("hpt.cool3:frac_P", design.get("cooling_work_fraction", CAL["cooling_work_fraction"]))
     po.set_val("hp_shaft.HPX", design["power_extraction_hp"], units="hp")
     po.set_val("hp_shaft.fracLoss", 1 - design["eta_m"])
     po.set_val("lp_shaft.fracLoss", 1 - design["eta_m"])

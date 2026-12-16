@@ -1,7 +1,7 @@
 {
  "generated": "2026-12-16",
  "script": "evals/compare_pycycle.py",
- "run_seconds": 453,
+ "run_seconds": 319,
  "models": {
   "basic": "Mattingly single-spool, constant cp (Engine_Sizing_Agent)",
   "pycycle": "NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent)"
@@ -26,8 +26,8 @@
      "note": "intermediate (maximum non-augmented)",
      "basic": 19336.0,
      "basic_err_pct": 8.6,
-     "pycycle": 19614.0,
-     "pycycle_err_pct": 10.2
+     "pycycle": 19421.0,
+     "pycycle_err_pct": 9.1
     },
     {
      "quantity": "Dry SFC",
@@ -37,8 +37,8 @@
      "note": "",
      "basic": 0.825,
      "basic_err_pct": 8.5,
-     "pycycle": 0.66,
-     "pycycle_err_pct": -13.2
+     "pycycle": 0.666,
+     "pycycle_err_pct": -12.3
     },
     {
      "quantity": "Afterburning thrust",
@@ -48,8 +48,8 @@
      "note": "",
      "basic": 29872.0,
      "basic_err_pct": 2.7,
-     "pycycle": 30633.0,
-     "pycycle_err_pct": 5.3
+     "pycycle": 30323.0,
+     "pycycle_err_pct": 4.2
     }
    ],
    "inputs": {
@@ -106,8 +106,8 @@
      "note": "thrust class",
      "basic": 31090.0,
      "basic_err_pct": 7.2,
-     "pycycle": 31911.0,
-     "pycycle_err_pct": 10.0
+     "pycycle": 31574.0,
+     "pycycle_err_pct": 8.9
     }
    ],
    "inputs": {
@@ -164,8 +164,8 @@
      "note": "",
      "basic": 14979.0,
      "basic_err_pct": 11.0,
-     "pycycle": 15291.0,
-     "pycycle_err_pct": 13.3
+     "pycycle": 15146.0,
+     "pycycle_err_pct": 12.2
     },
     {
      "quantity": "Dry SFC",
@@ -175,8 +175,8 @@
      "note": "0.74-0.81 published; midpoint used",
      "basic": 0.886,
      "basic_err_pct": 14.3,
-     "pycycle": 0.745,
-     "pycycle_err_pct": -3.9
+     "pycycle": 0.752,
+     "pycycle_err_pct": -3.0
     },
     {
      "quantity": "Afterburning thrust",
@@ -186,8 +186,8 @@
      "note": "90 kN (Rolls-Royce); MTU gives the 20,000 lbf class",
      "basic": 21488.0,
      "basic_err_pct": 6.1,
-     "pycycle": 21976.0,
-     "pycycle_err_pct": 8.5
+     "pycycle": 21762.0,
+     "pycycle_err_pct": 7.5
     }
    ],
    "inputs": {
@@ -249,14 +249,14 @@
     "f": 0.0374
    },
    "pycycle": {
-    "Fs": 46.683,
-    "tsfc": 0.7287,
+    "Fs": 46.009,
+    "tsfc": 0.7394,
     "bpr": 2.4209,
     "f": 0.0323
    },
    "diff_pct": {
-    "Fs": -1.5,
-    "tsfc": -13.8,
+    "Fs": -2.9,
+    "tsfc": -12.5,
     "bpr": 2.7
    }
   },
@@ -269,14 +269,14 @@
     "f": 0.0374
    },
    "pycycle": {
-    "Fs": 109.212,
-    "tsfc": 1.769,
+    "Fs": 107.932,
+    "tsfc": 1.79,
     "bpr": 2.4209,
     "f": 0.0323
    },
    "diff_pct": {
-    "Fs": 1.5,
-    "tsfc": -8.2,
+    "Fs": 0.3,
+    "tsfc": -7.2,
     "bpr": 2.7
    }
   },
@@ -289,14 +289,14 @@
     "f": 0.0352
    },
    "pycycle": {
-    "Fs": 61.266,
-    "tsfc": 0.7741,
+    "Fs": 60.505,
+    "tsfc": 0.7839,
     "bpr": 1.2873,
     "f": 0.0301
    },
    "diff_pct": {
-    "Fs": -1.6,
-    "tsfc": -14.8,
+    "Fs": -2.8,
+    "tsfc": -13.7,
     "bpr": 4.0
    }
   },
@@ -309,14 +309,14 @@
     "f": 0.0359
    },
    "pycycle": {
-    "Fs": 33.853,
-    "tsfc": 0.6993,
+    "Fs": 33.251,
+    "tsfc": 0.712,
     "bpr": 3.6526,
     "f": 0.0306
    },
    "diff_pct": {
-    "Fs": -1.8,
-    "tsfc": -14.3,
+    "Fs": -3.5,
+    "tsfc": -12.7,
     "bpr": 1.5
    }
   },
@@ -329,15 +329,15 @@
     "f": 0.0349
    },
    "pycycle": {
-    "Fs": 59.867,
-    "tsfc": 0.6028,
-    "bpr": 2.0319,
-    "f": 0.0304
+    "Fs": 67.878,
+    "tsfc": 0.5925,
+    "bpr": 1.6748,
+    "f": 0.0299
    },
    "diff_pct": {
-    "Fs": -13.4,
-    "tsfc": -13.4,
-    "bpr": 26.3
+    "Fs": -1.8,
+    "tsfc": -14.9,
+    "bpr": 4.1
    }
   },
   {
@@ -349,14 +349,14 @@
     "f": 0.0349
    },
    "pycycle": {
-    "Fs": 115.566,
-    "tsfc": 1.636,
+    "Fs": 114.308,
+    "tsfc": 1.654,
     "bpr": 1.6737,
     "f": 0.0299
    },
    "diff_pct": {
-    "Fs": 1.1,
-    "tsfc": -8.2,
+    "Fs": -0.0,
+    "tsfc": -7.2,
     "bpr": 4.0
    }
   },
@@ -369,14 +369,14 @@
     "f": 0.0334
    },
    "pycycle": {
-    "Fs": 71.655,
-    "tsfc": 0.619,
-    "bpr": 1.3046,
+    "Fs": 70.907,
+    "tsfc": 0.6257,
+    "bpr": 1.304,
     "f": 0.0284
    },
    "diff_pct": {
-    "Fs": -0.9,
-    "tsfc": -16.7,
+    "Fs": -1.9,
+    "tsfc": -15.8,
     "bpr": 5.6
    }
   },
@@ -389,14 +389,14 @@
     "f": 0.0322
    },
    "pycycle": {
-    "Fs": 113.132,
-    "tsfc": 1.6365,
+    "Fs": 111.799,
+    "tsfc": 1.656,
     "bpr": 1.0509,
     "f": 0.0272
    },
    "diff_pct": {
-    "Fs": 1.9,
-    "tsfc": -9.0,
+    "Fs": 0.7,
+    "tsfc": -7.9,
     "bpr": 7.2
    }
   },
@@ -409,14 +409,14 @@
     "f": 0.037
    },
    "pycycle": {
-    "Fs": 44.854,
-    "tsfc": 0.8959,
+    "Fs": 44.089,
+    "tsfc": 0.9115,
     "bpr": 1.9008,
     "f": 0.0324
    },
    "diff_pct": {
-    "Fs": -2.2,
-    "tsfc": -13.7,
+    "Fs": -3.9,
+    "tsfc": -12.1,
     "bpr": 5.7
    }
   },
@@ -429,14 +429,14 @@
     "f": 0.0374
    },
    "pycycle": {
-    "Fs": 46.832,
-    "tsfc": 0.7425,
+    "Fs": 46.157,
+    "tsfc": 0.7534,
     "bpr": 1.8949,
     "f": 0.028
    },
    "diff_pct": {
-    "Fs": -1.9,
-    "tsfc": -15.3,
+    "Fs": -3.3,
+    "tsfc": -14.1,
     "bpr": 6.5
    }
   },
@@ -449,14 +449,14 @@
     "f": 0.0374
    },
    "pycycle": {
-    "Fs": 47.305,
-    "tsfc": 0.7474,
+    "Fs": 46.625,
+    "tsfc": 0.7583,
     "bpr": 2.2917,
     "f": 0.0323
    },
    "diff_pct": {
-    "Fs": -1.5,
-    "tsfc": -13.8,
+    "Fs": -2.9,
+    "tsfc": -12.6,
     "bpr": 2.8
    }
   },
@@ -469,14 +469,14 @@
     "f": 0.0313
    },
    "pycycle": {
-    "Fs": 40.929,
-    "tsfc": 0.7153,
+    "Fs": 40.288,
+    "tsfc": 0.7267,
     "bpr": 2.1733,
     "f": 0.0258
    },
    "diff_pct": {
-    "Fs": -2.4,
-    "tsfc": -16.0,
+    "Fs": -3.9,
+    "tsfc": -14.7,
     "bpr": 0.8
    }
   }
