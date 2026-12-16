@@ -26,37 +26,91 @@ from src.app import design as D  # noqa: E402
 
 # Published data. Every value has a source; values not published are None
 # and are not checked. Tt4 is either published (noted) or a stated estimate.
-ENGINES = {
+# Every value carries where it comes from. Status:
+#   published  - manufacturer (or manufacturer-licensed) data
+#   secondary  - reference work quoting the manufacturer (e.g. Wikipedia, citing a fact sheet)
+#   range      - published as a range; the value used is noted
+#   estimate   - not published; a typical value for the engine's class
+SOURCES = {
+    "pw_229": ("Pratt & Whitney, F100-PW-229 engine characteristics (P&W material, FIU ALLSTAR mirror, used with P&W permission)",
+               "https://web.eng.fiu.edu/allstar/P&WEngines03.html"),
+    "wiki_f100": ("Wikipedia, Pratt & Whitney F100 (-229: airflow 248 lb/s, SFC, turbine inlet 1,350 C)",
+                  "https://en.wikipedia.org/wiki/Pratt_%26_Whitney_F100"),
+    "ge_f110": ("GE Aerospace, F110-GE-129 datasheet (sea level, standard day)",
+                "https://www.geaerospace.com/sites/default/files/datasheet-F110-GE-129.pdf"),
+    "mtu_f110": ("MTU Aero Engines, F110 technical data (pressure ratio at max power, dry weight)",
+                 "https://www.mtu.de/engines/military-aircraft-engines/fighter-aircraft/f110/"),
+    "mtu_ej200": ("MTU Aero Engines, EJ200 brochure, technical data",
+                  "https://www.mtu.de/fileadmin/EN/7_News_Media/2_Media/Brochures/Engines/EJ200.pdf"),
+    "wiki_ej200": ("Wikipedia, Eurojet EJ200, specifications citing the Rolls-Royce EJ200 fact sheet",
+                   "https://en.wikipedia.org/wiki/Eurojet_EJ200"),
+    "pilotfriend_ej200": ("Pilotfriend, Eurojet EJ200 (fan pressure ratio 4.2, airflow 77 kg/s)",
+                          "https://pilotfriend.com/aero_engines/engine_specs/Eurojet/history.htm"),
+}
+
+
+def _v(value, status, source, note=""):
+    return {"value": value, "status": status, "source": source, "note": note}
+
+
+ENGINE_DATA = {
     "F100-PW-229": {
-        "opr": 32.0, "bpr": 0.36, "airflow": 248.0,
-        "Tt4_R": 2920.0, "Tt4_note": "published turbine inlet 1,350 C",
-        "thrust_ab": 29100.0, "thrust_dry": 17800.0, "sfc_dry": 0.76,
-        "weight_lb": 3740.0, "length_in": 191.0, "max_diameter_in": 46.5, "inlet_diameter_in": 34.8,
-        "max_mach": 2.5,
-        "sources": ["Pratt & Whitney F100-PW-229 fact sheet (FIU ALLSTAR mirror)",
-                    "Wikipedia F100 (airflow 248 lb/s, SFC 0.76)"],
+        "opr": _v(32.0, "published", "pw_229"),
+        "bpr": _v(0.36, "published", "pw_229"),
+        "airflow": _v(248.0, "secondary", "wiki_f100"),
+        "Tt4_R": _v(2920.0, "secondary", "wiki_f100", "turbine inlet 1,350 C; may be rotor inlet, not burner exit"),
+        "thrust_ab": _v(29100.0, "published", "pw_229"),
+        "thrust_dry": _v(17800.0, "published", "pw_229", "intermediate (maximum non-augmented)"),
+        "sfc_dry": _v(0.76, "secondary", "wiki_f100"),
+        "weight_lb": _v(3740.0, "published", "pw_229", "specification maximum"),
+        "length_in": _v(191.0, "published", "pw_229"),
+        "max_diameter_in": _v(46.5, "published", "pw_229"),
+        "inlet_diameter_in": _v(34.8, "published", "pw_229"),
+        "max_mach": _v(2.5, "estimate", "", "F-15/F-16 class"),
     },
     "F110-GE-129": {
-        "opr": 30.4, "bpr": 0.76, "airflow": 270.0,
-        "Tt4_R": 3000.0, "Tt4_note": "estimate (not published)",
-        "thrust_ab": 29000.0, "thrust_dry": None, "sfc_dry": None,
-        "weight_lb": None, "length_in": 182.3, "max_diameter_in": 46.5, "inlet_diameter_in": None,
-        "max_mach": 2.5,
-        "sources": ["GE Aerospace F110 datasheet (thrust class, length, airflow, diameter, BPR)",
-                    "OPR 30.4 is the F110-GE-100 value (Wikipedia)"],
+        "opr": _v(30.7, "published", "mtu_f110", "at max power"),
+        "bpr": _v(0.76, "published", "ge_f110"),
+        "airflow": _v(270.0, "published", "ge_f110"),
+        "Tt4_R": _v(3000.0, "estimate", "", "not published"),
+        "thrust_ab": _v(29000.0, "published", "ge_f110", "thrust class"),
+        "thrust_dry": None, "sfc_dry": None,
+        "weight_lb": _v(3980.0, "published", "mtu_f110", "dry weight"),
+        "length_in": _v(182.3, "published", "ge_f110"),
+        "max_diameter_in": _v(46.5, "published", "ge_f110"),
+        "inlet_diameter_in": None,
+        "max_mach": _v(2.5, "estimate", "", "F-15/F-16 class"),
     },
     "EJ200": {
-        "opr": 26.0, "bpr": 0.4, "airflow": 170.0,
-        "Tt4_R": 3240.0, "Tt4_note": "published turbine inlet 1,800 K",
-        "thrust_ab": 20250.0, "thrust_dry": 13500.0, "sfc_dry": 0.775,
-        "weight_lb": 2180.0, "length_in": 157.0, "max_diameter_in": 29.0, "inlet_diameter_in": None,
-        "max_mach": 2.0,
-        "sources": ["Rolls-Royce / Eurojet data via Wikipedia (thrust, OPR, BPR, airflow 75-77 kg/s, SFC 0.74-0.81)",
-                    "Purdue AAE engine table (length, diameter, weight)",
-                    "fan pressure ratio 4.2 published (used as a cross-check)"],
-        "fan_pr": 4.2,
+        "opr": _v(26.0, "published", "mtu_ej200"),
+        "bpr": _v(0.4, "published", "mtu_ej200"),
+        "airflow": _v(170.0, "range", "wiki_ej200", "75-77 kg/s published; 77 kg/s used"),
+        "Tt4_R": _v(3240.0, "secondary", "wiki_ej200", "turbine inlet 1,800 K; may be rotor inlet, not burner exit"),
+        "thrust_ab": _v(20250.0, "range", "wiki_ej200", "90 kN (Rolls-Royce); MTU gives the 20,000 lbf class"),
+        "thrust_dry": _v(13500.0, "published", "mtu_ej200"),
+        "sfc_dry": _v(0.775, "range", "wiki_ej200", "0.74-0.81 published; midpoint used"),
+        "weight_lb": _v(2204.0, "published", "mtu_ej200", "approximately"),
+        "length_in": _v(157.0, "published", "mtu_ej200", "approximately"),
+        "max_diameter_in": _v(29.0, "published", "mtu_ej200"),
+        "inlet_diameter_in": None,
+        "max_mach": _v(2.0, "estimate", "", "Typhoon class"),
+        "fan_pr": _v(4.2, "secondary", "pilotfriend_ej200"),
     },
 }
+
+
+def _flat(d: dict) -> dict:
+    """The plain numbers the checks use, plus provenance and source list."""
+    out = {k: (v["value"] if isinstance(v, dict) else v) for k, v in d.items()}
+    out["provenance"] = {k: v for k, v in d.items() if isinstance(v, dict)}
+    used = sorted({v["source"] for v in d.values() if isinstance(v, dict) and v["source"]})
+    out["sources"] = [{"key": k, "title": SOURCES[k][0], "url": SOURCES[k][1]} for k in used]
+    t = d["Tt4_R"]
+    out["Tt4_note"] = f'{t["status"]}: {t["note"]}' if t["note"] else t["status"]
+    return out
+
+
+ENGINES = {name: _flat(d) for name, d in ENGINE_DATA.items()}
 
 # Loose tolerances (fraction of published value).
 TOL = {"thrust_dry": 0.15, "thrust_ab": 0.15, "sfc_dry": 0.15, "weight_lb": 0.30,
