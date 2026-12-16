@@ -48,10 +48,10 @@ class PyCycleDesignRequest(BaseModel):
     power_extraction_hp: float = Field(0.0, ge=0.0, le=2000.0, description="Shaft power taken from the high-pressure spool, hp")
 
     # Losses calibrated against published engine data (leave out to use the calibrated defaults)
-    bypass_duct_loss: float = Field(CAL["bypass_duct_loss"], ge=0.0, le=0.1, description="Bypass duct total-pressure loss dPt/Pt (calibrated default)")
-    core_duct_loss: float = Field(CAL["core_duct_loss"], ge=0.0, le=0.1, description="Core duct loss, LPT exit to mixer, dPt/Pt (calibrated default)")
-    nozzle_cfg: float = Field(CAL["nozzle_cfg"], ge=0.9, le=1.0, description="Nozzle gross thrust coefficient (calibrated default)")
-    cooling_work_fraction: float = Field(CAL["cooling_work_fraction"], ge=0.0, le=1.0, description="Share of turbine cooling air that does work in the HPT (calibrated default)")
+    bypass_duct_loss: float = Field(CAL["bypass_duct_loss"], ge=0.0, le=0.1, description="Bypass duct total-pressure loss dPt/Pt (default from NASA pyCycle example)")
+    core_duct_loss: float = Field(CAL["core_duct_loss"], ge=0.0, le=0.1, description="Core duct loss, LPT exit to mixer, dPt/Pt (default from NASA pyCycle example)")
+    nozzle_cfg: float = Field(CAL["nozzle_cfg"], ge=0.9, le=1.0, description="Nozzle gross thrust coefficient (default from NASA pyCycle example)")
+    cooling_work_fraction: float = Field(CAL["cooling_work_fraction"], ge=0.0, le=1.0, description="Share of turbine cooling air that does work in the HPT (default from NASA pyCycle example)")
 
     @model_validator(mode="after")
     def _one_size(self):

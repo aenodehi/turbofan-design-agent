@@ -42,14 +42,15 @@ DESIGN_MN = {
     "hpc": 0.2442, "bld3": 0.30, "burner": 0.1025, "hpt": 0.365, "lpt": 0.4127,
     "bypass_duct": 0.4463, "mixer_duct": 0.4463, "afterburner": 0.1025,
 }
-# Losses the cycle would otherwise treat as ideal. Defaults come from the
-# calibration against published engine data (evals/calibrate_pycycle.py);
-# any request may override them.
+# Losses the cycle would otherwise treat as ideal. Defaults are the values in
+# NASA's own pyCycle mixed-flow turbofan example (example_cycles/mixedflow_turbofan.py,
+# https://github.com/OpenMDAO/pyCycle), which matches the NPSS reference model.
+# They are cited, not fitted to the validation engines; any request may override them.
 CAL = {
-    "bypass_duct_loss": 0.0,        # bypass duct total-pressure loss, dPt/Pt
-    "core_duct_loss": 0.0,          # LPT exit to mixer, dPt/Pt
-    "nozzle_cfg": 1.0,              # nozzle gross thrust coefficient
-    "cooling_work_fraction": 1.0,   # share of cooling air that does work in the HPT (1 = all enters at rotor inlet)
+    "bypass_duct_loss": 0.0107,     # bypass duct total-pressure loss, dPt/Pt (NASA example: bypass_duct.dPqP)
+    "core_duct_loss": 0.0107,       # LPT exit to mixer, dPt/Pt (NASA example: lpt_duct.dPqP)
+    "nozzle_cfg": 0.9933,           # nozzle gross thrust coefficient (NASA example: mixed_nozz.Cfg)
+    "cooling_work_fraction": 1.0,   # share of HPT cooling air that does work (NASA example: hpt.cool3:frac_P)
 }
 
 # Design shaft speeds only scale the component maps (used later off-design).

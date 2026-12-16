@@ -48,10 +48,10 @@ def test_mass_balance(ref):
 
 
 def test_regression_reference(ref):
-    # Pinned results for the reference case; a change means the model changed.
-    assert ref["airflow_lbm_per_sec"] == pytest.approx(107.106, rel=2e-3)
+    # Pinned results for the reference case (NASA-example losses); a change means the model changed.
+    assert ref["airflow_lbm_per_sec"] == pytest.approx(108.675, rel=2e-3)
     assert ref["bypass_ratio"] == pytest.approx(2.4209, rel=2e-3)
-    assert ref["tsfc"] == pytest.approx(0.7287, rel=2e-3)
+    assert ref["tsfc"] == pytest.approx(0.7394, rel=2e-3)
 
 
 def test_airflow_mode_scales(ref):
