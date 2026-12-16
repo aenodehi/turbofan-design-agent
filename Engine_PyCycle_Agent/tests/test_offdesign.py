@@ -94,3 +94,10 @@ def test_tt3_limit_reduces_tt4():
 
 def test_result_is_json_serialisable(table_result):
     json.dumps(table_result)
+
+
+def test_schema_accepts_design_without_thrust():
+    from src.schemas import OffDesignRequest
+    r = OffDesignRequest(design={"M0": 0.85, "altitude_ft": 36150, "Tt4": 3200, "pi_c": 30, "pi_f": 3.9},
+                         guarantee_points=TABLE[:1])
+    assert r.design.required_thrust_lbf is None

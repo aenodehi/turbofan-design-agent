@@ -67,8 +67,22 @@ class GuaranteePointIn(BaseModel):
     delta_T_F: Optional[float] = Field(None, ge=-60.0, le=60.0, description="Hot/cold day offset; if omitted, parsed from power_setting")
 
 
+class OffDesignPoint(PyCycleDesignRequest):
+    """The design for off-design checks: thrust and airflow are optional, because
+    the engine is sized from the guarantee table (required_thrust_lbf, if given,
+    sizes it only when no full-power point has a thrust requirement)."""
+
+    @model_validator(mode="after")
+    def _one_size(self):            # replaces the parent's check of the same name
+        if self.required_thrust_lbf is not None and self.airflow_lbm_per_sec is not None:
+            raise ValueError("give at most one of required_thrust_lbf or airflow_lbm_per_sec")
+        if self.pi_c <= self.pi_f:
+            raise ValueError("pi_c is the overall ratio and must be greater than pi_f")
+        return self
+
+
 class OffDesignRequest(BaseModel):
-    design: PyCycleDesignRequest = Field(..., description="The chosen design, same fields as run_design_point; the engine is designed dry at this point and sized from the guarantee table")
+    design: OffDesignPoint = Field(..., description="The chosen design, same fields as run_design_point (thrust optional); the engine is designed dry at this point and sized from the guarantee table")
     guarantee_points: list[GuaranteePointIn] = Field(..., min_length=1, max_length=20)
     limits: Optional[dict] = Field(None, description="Realism limits: Tt3_max_R (also used as the control limit), Pt3_max_psia, f_overall_max, nozzle_area_ratio_max")
     design_margins: Optional[dict] = Field(None, description="Required margins in percent: {thrust_pct, sfc_pct}")

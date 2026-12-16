@@ -22,12 +22,15 @@ Gas properties: chemical-equilibrium tables (CEA, Jet-A), not constant cp.
 from __future__ import annotations
 
 import contextlib
+import gzip
 import io
+import json
 import math
 import threading
 import time
 
 import numpy as np
+from pathlib import Path
 import openmdao.api as om
 import pycycle.api as pyc
 
@@ -272,6 +275,46 @@ def _first_eff(inp: dict) -> dict:
     }
 
 
+REF_STATES_FILE = Path(__file__).with_name("ref_states.json.gz")
+_ref_states: dict | None = None
+
+
+def slot_key_str(key: tuple) -> str:
+    by_thrust, ab_on, thermo = key
+    return f"{'thrust' if by_thrust else 'airflow'}-{'ab' if ab_on else 'dry'}-{thermo}"
+
+
+def _saved_state(key: tuple):
+    """(outputs by name, isentropic efficiencies) for a reference slot, if shipped."""
+    global _ref_states
+    if _ref_states is None:
+        try:
+            with gzip.open(REF_STATES_FILE, "rt") as f:
+                _ref_states = json.load(f)
+        except (OSError, ValueError):
+            _ref_states = {}
+    st = _ref_states.get(slot_key_str(key))
+    return None if st is None else (st["outputs"], st["eff"])
+
+
+def _load_outputs(p, outputs: dict) -> bool:
+    """Set every saved output that exists with the same size; False if the layout differs."""
+    meta = p.model.get_io_metadata(iotypes="output", metadata_keys=["size"])
+    hit = 0
+    for name, val in outputs.items():
+        m = meta.get(name)
+        if m is not None and m["size"] == len(val):
+            p.set_val(name, np.asarray(val).reshape(p.get_val(name).shape))
+            hit += 1
+    return hit >= 0.9 * len(outputs) and hit > 0
+
+
+def dump_outputs(p) -> dict:
+    """All solver outputs by name (except auto-created inputs), for ref_states.json.gz."""
+    meta = p.model.get_io_metadata(iotypes="output", metadata_keys=["size"])
+    return {n: np.asarray(p.get_val(n)).ravel().tolist() for n in meta if not n.startswith("_auto_ivc")}
+
+
 def _slot(by_thrust: bool, ab_on: bool, thermo: str = "CEA") -> _Slot:
     key = (by_thrust, ab_on, thermo)
     if key not in _slots:
@@ -282,11 +325,21 @@ def _slot(by_thrust: bool, ab_on: bool, thermo: str = "CEA") -> _Slot:
         ref = dict(REFERENCE, afterburner_on=ab_on)
         if not by_thrust:
             ref["required_thrust_lbf"] = None
-        # The mixer's internal pressure guess decides whether Newton starts well;
-        # try a few (the right one differs between gas models and options).
         p.final_setup()
         start = p.model._outputs.asarray().copy()
-        for fc_fixed, ptot in ((False, None), (True, 50.0), (False, 10.0), (True, 10.0), (False, 25.0)):
+        # 1) Start from the converged reference state shipped with the code
+        #    (tools/make_ref_states.py): Newton then converges in a step or two on
+        #    any machine, independent of small floating-point differences.
+        ok, bad, eff = False, ["no saved state"], _first_eff(ref)
+        saved = _saved_state(key)
+        if saved is not None:
+            names, eff0 = saved
+            if _load_outputs(p, names):
+                ok, bad, eff = _solve_here(p, ref, dict(eff0), ab_on, by_thrust, refine=True)
+        # 2) Fallback: starting guesses. The mixer's internal pressure guess decides
+        #    whether Newton starts well; try a few.
+        guesses = () if ok else ((False, None), (True, 50.0), (False, 10.0), (True, 10.0), (False, 25.0))
+        for fc_fixed, ptot in guesses:
             p.model._outputs.asarray()[:] = start
             _guesses(p, ref, 1.0, ab_on, by_thrust)
             if fc_fixed:                      # the original fixed guesses

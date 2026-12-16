@@ -363,7 +363,8 @@ function renderTrace(){const t=$("trace");t.replaceChildren();let ti=0;
   const addThoughts=upto=>{while(ti<S.thoughts.length&&S.thoughts[ti].at<=upto){const d=document.createElement("div");d.className="thought";d.textContent=S.thoughts[ti].text;t.append(d);ti++}};
   S.calls.forEach((c,i)=>{addThoughts(i);const d=document.createElement("div");const s=document.createElement("span");
     s.textContent=!c.done?"…":c.ok?"✓":"✗";s.className=!c.done?"pend":c.ok?"ok":"bad";d.append(s," "+c.name);
-    if(c.done&&c.preview){const x=document.createElement("details"),sm=document.createElement("summary"),p=document.createElement("pre");sm.textContent="result";p.textContent=c.preview;x.append(sm,p);d.append(x)}t.append(d)});
+    if(c.done&&c.preview&&!c.ok){const p=document.createElement("pre");p.className="bad small";p.style.whiteSpace="pre-wrap";p.textContent=c.preview;d.append(p)}
+    else if(c.done&&c.preview){const x=document.createElement("details"),sm=document.createElement("summary"),p=document.createElement("pre");sm.textContent="result";p.textContent=c.preview;x.append(sm,p);d.append(x)}t.append(d)});
   addThoughts(1e9)}
 
 /* ---------- chat ---------- */

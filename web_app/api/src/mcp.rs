@@ -32,14 +32,14 @@ impl McpClient {
         if !sid.is_empty() {
             req = req.header("mcp-session-id", sid).header("mcp-protocol-version", PROTOCOL);
         }
-        let resp = req.send().await.map_err(|e| e.to_string())?;
+        let resp = req.send().await.map_err(|e| err_chain(&e))?;
         let status = resp.status();
         let hdr = resp
             .headers()
             .get("mcp-session-id")
             .and_then(|v| v.to_str().ok())
             .map(String::from);
-        let text = resp.text().await.map_err(|e| e.to_string())?;
+        let text = resp.text().await.map_err(|e| err_chain(&e))?;
         if !status.is_success() {
             return Err(format!("MCP HTTP {status}: {text}"));
         }
@@ -170,4 +170,21 @@ pub fn doc_to_json(d: &Document) -> Value {
         Document::Array(a) => Value::Array(a.iter().map(doc_to_json).collect()),
         Document::Object(o) => Value::Object(o.iter().map(|(k, v)| (k.clone(), doc_to_json(v))).collect()),
     }
+}
+
+/// reqwest's own message ("error decoding response body") hides the cause;
+/// add the chain of sources and say so when it was a timeout.
+fn err_chain(e: &reqwest::Error) -> String {
+    use std::error::Error;
+    let mut s = e.to_string();
+    let mut src = e.source();
+    while let Some(x) = src {
+        s.push_str(": ");
+        s.push_str(&x.to_string());
+        src = x.source();
+    }
+    if e.is_timeout() {
+        s.push_str(" (the tool did not answer within 360 s)");
+    }
+    s
 }

@@ -102,3 +102,20 @@ def test_cross_check_with_basic_model(ref):
     assert ref["specific_thrust"] == pytest.approx(o.F_over_m0, rel=0.05)
     assert ref["bypass_ratio"] == pytest.approx(o.alpha, rel=0.10)
     assert 0.80 * o.S < ref["tsfc"] < 0.95 * o.S
+
+
+def test_reference_starts_from_saved_state_even_with_bad_guesses(monkeypatch):
+    """The instance's CPU once made the guess-based start fail; the shipped
+    converged states (tools/make_ref_states.py) must not depend on guesses."""
+    from src.app import model as M
+    orig = M._guesses
+
+    def bad(p, inp, scale, ab_on, by_thrust):
+        orig(p, inp, scale, ab_on, by_thrust)
+        p["mixer.balance.P_tot"] = 400.0
+        p["balance.hpt_PR"] = 11.0
+
+    monkeypatch.setattr(M, "_guesses", bad)
+    monkeypatch.setattr(M, "_slots", {})
+    for key in [(True, False, "CEA"), (False, True, "CEA"), (False, False, "TABULAR")]:
+        assert M._slot(*key).state is not None
