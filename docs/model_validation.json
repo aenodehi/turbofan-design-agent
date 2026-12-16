@@ -1,10 +1,16 @@
 {
- "generated": "2026-12-15",
+ "generated": "2026-12-16",
  "script": "evals/compare_pycycle.py",
- "run_seconds": 329,
+ "run_seconds": 453,
  "models": {
   "basic": "Mattingly single-spool, constant cp (Engine_Sizing_Agent)",
   "pycycle": "NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent)"
+ },
+ "status_legend": {
+  "published": "manufacturer data",
+  "secondary": "reference work quoting the manufacturer",
+  "range": "published as a range",
+  "estimate": "not published"
  },
  "engine_conditions": "Sea-level static, standard day; cooling 12% and bleed 1.5% of core air; fan pressure ratio solved in each model so its bypass ratio equals the published one.",
  "case_conditions": "Same inputs and assumptions in both models; airflow 100 lbm/s.",
@@ -16,6 +22,8 @@
      "quantity": "Dry thrust",
      "unit": "lbf",
      "published": 17800.0,
+     "status": "published",
+     "note": "intermediate (maximum non-augmented)",
      "basic": 19336.0,
      "basic_err_pct": 8.6,
      "pycycle": 19614.0,
@@ -25,6 +33,8 @@
      "quantity": "Dry SFC",
      "unit": "lbm/(lbf\u00b7h)",
      "published": 0.76,
+     "status": "secondary",
+     "note": "",
      "basic": 0.825,
      "basic_err_pct": 8.5,
      "pycycle": 0.66,
@@ -34,6 +44,8 @@
      "quantity": "Afterburning thrust",
      "unit": "lbf",
      "published": 29100.0,
+     "status": "published",
+     "note": "",
      "basic": 29872.0,
      "basic_err_pct": 2.7,
      "pycycle": 30633.0,
@@ -45,7 +57,25 @@
     "bpr": 0.36,
     "airflow_lbm_per_sec": 248.0,
     "Tt4_R": 2920.0,
-    "Tt4_note": "published turbine inlet 1,350 C"
+    "Tt4_note": "secondary: turbine inlet 1,350 C; may be rotor inlet, not burner exit"
+   },
+   "input_status": {
+    "opr": {
+     "status": "published",
+     "note": ""
+    },
+    "bpr": {
+     "status": "published",
+     "note": ""
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine inlet 1,350 C; may be rotor inlet, not burner exit"
+    }
    },
    "fan_pr_solved": {
     "basic": 4.15,
@@ -53,8 +83,16 @@
     "published": null
    },
    "sources": [
-    "Pratt & Whitney F100-PW-229 fact sheet (FIU ALLSTAR mirror)",
-    "Wikipedia F100 (airflow 248 lb/s, SFC 0.76)"
+    {
+     "key": "pw_229",
+     "title": "Pratt & Whitney, F100-PW-229 engine characteristics (P&W material, FIU ALLSTAR mirror, used with P&W permission)",
+     "url": "https://web.eng.fiu.edu/allstar/P&WEngines03.html"
+    },
+    {
+     "key": "wiki_f100",
+     "title": "Wikipedia, Pratt & Whitney F100 (-229: airflow 248 lb/s, SFC, turbine inlet 1,350 C)",
+     "url": "https://en.wikipedia.org/wiki/Pratt_%26_Whitney_F100"
+    }
    ]
   },
   {
@@ -64,27 +102,55 @@
      "quantity": "Afterburning thrust",
      "unit": "lbf",
      "published": 29000.0,
-     "basic": 31091.0,
+     "status": "published",
+     "note": "thrust class",
+     "basic": 31090.0,
      "basic_err_pct": 7.2,
-     "pycycle": 31908.0,
+     "pycycle": 31911.0,
      "pycycle_err_pct": 10.0
     }
    ],
    "inputs": {
-    "opr": 30.4,
+    "opr": 30.7,
     "bpr": 0.76,
     "airflow_lbm_per_sec": 270.0,
     "Tt4_R": 3000.0,
-    "Tt4_note": "estimate (not published)"
+    "Tt4_note": "estimate: not published"
+   },
+   "input_status": {
+    "opr": {
+     "status": "published",
+     "note": "at max power"
+    },
+    "bpr": {
+     "status": "published",
+     "note": ""
+    },
+    "airflow": {
+     "status": "published",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "estimate",
+     "note": "not published"
+    }
    },
    "fan_pr_solved": {
     "basic": 3.63,
-    "pycycle": 3.77,
+    "pycycle": 3.78,
     "published": null
    },
    "sources": [
-    "GE Aerospace F110 datasheet (thrust class, length, airflow, diameter, BPR)",
-    "OPR 30.4 is the F110-GE-100 value (Wikipedia)"
+    {
+     "key": "ge_f110",
+     "title": "GE Aerospace, F110-GE-129 datasheet (sea level, standard day)",
+     "url": "https://www.geaerospace.com/sites/default/files/datasheet-F110-GE-129.pdf"
+    },
+    {
+     "key": "mtu_f110",
+     "title": "MTU Aero Engines, F110 technical data (pressure ratio at max power, dry weight)",
+     "url": "https://www.mtu.de/engines/military-aircraft-engines/fighter-aircraft/f110/"
+    }
    ]
   },
   {
@@ -94,6 +160,8 @@
      "quantity": "Dry thrust",
      "unit": "lbf",
      "published": 13500.0,
+     "status": "published",
+     "note": "",
      "basic": 14979.0,
      "basic_err_pct": 11.0,
      "pycycle": 15291.0,
@@ -103,6 +171,8 @@
      "quantity": "Dry SFC",
      "unit": "lbm/(lbf\u00b7h)",
      "published": 0.775,
+     "status": "range",
+     "note": "0.74-0.81 published; midpoint used",
      "basic": 0.886,
      "basic_err_pct": 14.3,
      "pycycle": 0.745,
@@ -112,6 +182,8 @@
      "quantity": "Afterburning thrust",
      "unit": "lbf",
      "published": 20250.0,
+     "status": "range",
+     "note": "90 kN (Rolls-Royce); MTU gives the 20,000 lbf class",
      "basic": 21488.0,
      "basic_err_pct": 6.1,
      "pycycle": 21976.0,
@@ -123,7 +195,25 @@
     "bpr": 0.4,
     "airflow_lbm_per_sec": 170.0,
     "Tt4_R": 3240.0,
-    "Tt4_note": "published turbine inlet 1,800 K"
+    "Tt4_note": "secondary: turbine inlet 1,800 K; may be rotor inlet, not burner exit"
+   },
+   "input_status": {
+    "opr": {
+     "status": "published",
+     "note": ""
+    },
+    "bpr": {
+     "status": "published",
+     "note": ""
+    },
+    "airflow": {
+     "status": "range",
+     "note": "75-77 kg/s published; 77 kg/s used"
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine inlet 1,800 K; may be rotor inlet, not burner exit"
+    }
    },
    "fan_pr_solved": {
     "basic": 4.85,
@@ -131,9 +221,21 @@
     "published": 4.2
    },
    "sources": [
-    "Rolls-Royce / Eurojet data via Wikipedia (thrust, OPR, BPR, airflow 75-77 kg/s, SFC 0.74-0.81)",
-    "Purdue AAE engine table (length, diameter, weight)",
-    "fan pressure ratio 4.2 published (used as a cross-check)"
+    {
+     "key": "mtu_ej200",
+     "title": "MTU Aero Engines, EJ200 brochure, technical data",
+     "url": "https://www.mtu.de/fileadmin/EN/7_News_Media/2_Media/Brochures/Engines/EJ200.pdf"
+    },
+    {
+     "key": "pilotfriend_ej200",
+     "title": "Pilotfriend, Eurojet EJ200 (fan pressure ratio 4.2, airflow 77 kg/s)",
+     "url": "https://pilotfriend.com/aero_engines/engine_specs/Eurojet/history.htm"
+    },
+    {
+     "key": "wiki_ej200",
+     "title": "Wikipedia, Eurojet EJ200, specifications citing the Rolls-Royce EJ200 fact sheet",
+     "url": "https://en.wikipedia.org/wiki/Eurojet_EJ200"
+    }
    ]
   }
  ],
@@ -227,15 +329,15 @@
     "f": 0.0349
    },
    "pycycle": {
-    "Fs": 68.599,
-    "tsfc": 0.5863,
-    "bpr": 1.6748,
-    "f": 0.0299
+    "Fs": 59.867,
+    "tsfc": 0.6028,
+    "bpr": 2.0319,
+    "f": 0.0304
    },
    "diff_pct": {
-    "Fs": -0.8,
-    "tsfc": -15.8,
-    "bpr": 4.1
+    "Fs": -13.4,
+    "tsfc": -13.4,
+    "bpr": 26.3
    }
   },
   {
@@ -267,9 +369,9 @@
     "f": 0.0334
    },
    "pycycle": {
-    "Fs": 71.66,
-    "tsfc": 0.6191,
-    "bpr": 1.304,
+    "Fs": 71.655,
+    "tsfc": 0.619,
+    "bpr": 1.3046,
     "f": 0.0284
    },
    "diff_pct": {

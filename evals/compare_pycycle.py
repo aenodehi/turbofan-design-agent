@@ -148,13 +148,17 @@ def build_data(a, b, run_s):
             if pub is None:
                 continue
             bv, pv = r["basic"][q], r.get("pyc", {}).get(q)
+            pv_ = e["provenance"].get(q, {})
             rows.append({"quantity": label, "unit": unit, "published": pub,
+                         "status": pv_.get("status"), "note": pv_.get("note", ""),
                          "basic": round(bv, nd), "basic_err_pct": round(pct(bv, pub), 1),
                          "pycycle": None if pv is None else round(pv, nd),
                          "pycycle_err_pct": None if pv is None else round(pct(pv, pub), 1)})
         engines.append({"engine": r["engine"], "rows": rows,
                         "inputs": {"opr": e["opr"], "bpr": e["bpr"], "airflow_lbm_per_sec": e["airflow"],
                                    "Tt4_R": e["Tt4_R"], "Tt4_note": e["Tt4_note"]},
+                        "input_status": {k: {"status": e["provenance"][k]["status"], "note": e["provenance"][k]["note"]}
+                                         for k in ("opr", "bpr", "airflow", "Tt4_R") if k in e["provenance"]},
                         "fan_pr_solved": {"basic": round(r["pi_f_basic"], 2),
                                           "pycycle": None if r["pi_f_pyc"] is None else round(r["pi_f_pyc"], 2),
                                           "published": e.get("fan_pr")},
@@ -165,6 +169,8 @@ def build_data(a, b, run_s):
         "run_seconds": round(run_s),
         "models": {"basic": "Mattingly single-spool, constant cp (Engine_Sizing_Agent)",
                    "pycycle": "NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent)"},
+        "status_legend": {"published": "manufacturer data", "secondary": "reference work quoting the manufacturer",
+                          "range": "published as a range", "estimate": "not published"},
         "engine_conditions": "Sea-level static, standard day; cooling 12% and bleed 1.5% of core air; "
                              "fan pressure ratio solved in each model so its bypass ratio equals the published one.",
         "case_conditions": "Same inputs and assumptions in both models; airflow 100 lbm/s.",

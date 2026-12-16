@@ -185,6 +185,9 @@ document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{tab(b.datase
 
 /* ---------- validation tab: model accuracy on real engines ---------- */
 let VALID=null;
+/* How solid a published value is: manufacturer data, a reference quoting it, a range, or an estimate. */
+const ST={published:["P","manufacturer data"],secondary:["S","reference work quoting the manufacturer"],range:["R","published as a range"],estimate:["E","not published"]};
+const stTag=(s,note)=>s&&ST[s]?`<span class="pill ${s=="published"?"p-ok":s=="estimate"?"p-bad":""}" style="font-size:10px;padding:0 5px" title="${esc(ST[s][1]+(note?": "+note:""))}">${ST[s][0]}</span>`:"";
 const errCell=e=>{if(e==null)return'<td class="mut">—</td>';const a=Math.abs(e);const c=a<=5?"v-ok":a<=10?"v-warn":"v-bad";return`<td class="${c}">${sgn(e)}</td>`};
 async function loadValidation(){
   if(VALID)return;
@@ -196,9 +199,11 @@ async function loadValidation(){
 <p class="small" style="margin:6px 0 0"><span class="v-ok vk">within 5%</span> <span class="v-warn vk">5–10%</span> <span class="v-bad vk">over 10%</span></p></div>`;
   h+=`<div class="card"><h2>Real engines: published vs models</h2><table><thead><tr><th>Engine</th><th>Quantity</th><th>Published</th><th>Basic</th><th>Error</th><th>pyCycle</th><th>Error</th></tr></thead><tbody>`;
   for(const e of d.engines){e.rows.forEach((r,i)=>{const nd=r.unit.startsWith("lbm")?3:0;
-    h+=`<tr>${i==0?`<td rowspan="${e.rows.length}"><b>${esc(e.engine)}</b></td>`:""}<td>${esc(r.quantity)} <span class="mut small">${esc(r.unit)}</span></td><td>${num(r.published,nd)}</td><td>${num(r.basic,nd)}</td>${errCell(r.basic_err_pct)}<td>${num(r.pycycle,nd)}</td>${errCell(r.pycycle_err_pct)}</tr>`})}
-  h+=`</tbody></table><details style="margin-top:8px"><summary class="small">Engine inputs and sources</summary><table><thead><tr><th>Engine</th><th>OPR</th><th>BPR</th><th>Airflow, lbm/s</th><th>Tt4, °R</th><th>Fan PR solved (basic / pyCycle / published)</th><th>Sources</th></tr></thead><tbody>`;
-  for(const e of d.engines){const f=e.fan_pr_solved;h+=`<tr><td>${esc(e.engine)}</td><td>${num(e.inputs.opr,1)}</td><td>${num(e.inputs.bpr,2)}</td><td>${num(e.inputs.airflow_lbm_per_sec,0)}</td><td>${num(e.inputs.Tt4_R,0)} <span class="mut small">${esc(e.inputs.Tt4_note)}</span></td><td>${num(f.basic,2)} / ${num(f.pycycle,2)} / ${f.published?num(f.published,2):"—"}</td><td class="small">${e.sources.map(esc).join("; ")}</td></tr>`}
+    h+=`<tr>${i==0?`<td rowspan="${e.rows.length}"><b>${esc(e.engine)}</b></td>`:""}<td>${esc(r.quantity)} <span class="mut small">${esc(r.unit)}</span></td><td title="${esc(r.note||"")}">${num(r.published,nd)} ${stTag(r.status)}</td><td>${num(r.basic,nd)}</td>${errCell(r.basic_err_pct)}<td>${num(r.pycycle,nd)}</td>${errCell(r.pycycle_err_pct)}</tr>`})}
+  h+=`</tbody></table><details style="margin-top:8px"><summary class="small">Engine inputs and sources</summary><p class="mut small" style="margin:4px 0">${Object.entries(ST).map(([k,v])=>`${stTag(k)} ${v[1]}`).join(" · ")}. Hover a tag for its note.</p><table><thead><tr><th>Engine</th><th>OPR</th><th>BPR</th><th>Airflow, lbm/s</th><th>Tt4, °R</th><th>Fan PR solved (basic / pyCycle / published)</th><th>Sources</th></tr></thead><tbody>`;
+  for(const e of d.engines){const f=e.fan_pr_solved,st=e.input_status||{},tg=k=>st[k]?` ${stTag(st[k].status,st[k].note)}`:"";
+    const src=(e.sources||[]).map(x=>typeof x=="string"?esc(x):`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join("<br>");
+    h+=`<tr><td>${esc(e.engine)}</td><td>${num(e.inputs.opr,1)}${tg("opr")}</td><td>${num(e.inputs.bpr,2)}${tg("bpr")}</td><td>${num(e.inputs.airflow_lbm_per_sec,0)}${tg("airflow")}</td><td>${num(e.inputs.Tt4_R,0)}${tg("Tt4_R")}</td><td>${num(f.basic,2)} / ${num(f.pycycle,2)} / ${f.published?num(f.published,2):"—"}</td><td class="small">${src}</td></tr>`}
   h+=`</tbody></table></details>
 <p class="small" style="margin:8px 0 0"><b>What this means.</b> The basic model uses constant gas properties, which overstates fuel flow; pyCycle uses real gas properties and removes that error. The remaining thrust excess and low SFC come from optimistic default assumptions (no duct losses, ideal nozzle, all cooling air working in the high-pressure turbine). Calibrating them against engine data is the next validation step. Both models are conceptual-design fidelity.</p></div>`;
   h+=`<div class="card"><h2>Basic model vs pyCycle on the same design points</h2><p class="mut small" style="margin:0 0 6px">${esc(d.case_conditions)} Differences are pyCycle relative to basic (a difference between models, not an error against data).</p><table><thead><tr><th>Case</th><th>Specific thrust basic / pyCycle</th><th>Δ</th><th>TSFC basic / pyCycle</th><th>Δ</th><th>BPR basic / pyCycle</th><th>Δ</th></tr></thead><tbody>`;
