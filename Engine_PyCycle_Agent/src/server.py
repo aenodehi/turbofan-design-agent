@@ -1,3 +1,14 @@
+import warnings
+
+# pyCycle's solvers print many RuntimeWarning/SolverWarning lines while they
+# search (e.g. sqrt of a negative trial value). They are not errors: a point
+# that does not converge is reported in the tool result. Keep the log readable.
+warnings.filterwarnings("ignore", category=RuntimeWarning)
+from openmdao.utils.om_warnings import SolverWarning  # noqa: E402
+
+SolverWarning.filter = "ignore"     # OpenMDAO re-applies this class default when it resets filters
+warnings.filterwarnings("ignore", category=SolverWarning)
+
 import argparse
 
 from fastmcp import FastMCP

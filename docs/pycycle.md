@@ -153,6 +153,10 @@ Basic model sized by `max_augmented_45k_M1p2`; pyCycle by `max_nonaugmented_SL_h
 - **The agent now uses it.** Workflow step 6b calls `run_off_design` once for the final design, and the approval guard requires it (or `run_design_point` if only that tool is connected). The approval carries `off_design_meets_all_requirements` next to the basic verdict, and the Summary tab shows an **Off-design check (pyCycle)** card with both results per point.
 - Benchmark answer keys from pyCycle (`evals/ground_truth.py`): about 80 s per design makes a brute-force grid expensive. It needs a coarser grid or a cached surrogate.
 
+### Solver start on other machines
+
+Every server process starts each design-point solve from a converged reference state shipped with the code (`Engine_PyCycle_Agent/src/app/ref_states.json.gz`), not from guesses. On the EC2 instance, the guess-based start failed every time, because small floating-point differences from the development machine tipped a marginal Newton start into failing. Starting from a converged state converges in a step or two on any machine. If the cycle model or the pinned package versions change, regenerate the file with `python tools/make_ref_states.py`. The guesses remain as a fallback.
+
 ## Not yet done
 
 - Calibration of the default assumptions against engine data (item 2).
