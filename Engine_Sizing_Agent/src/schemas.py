@@ -65,6 +65,11 @@ class CycleAnalysisRequest(BaseModel):
     cooling_fraction: float = Field(0.0, ge=0.0, lt=0.5, description="Turbine cooling air, fraction of core air; bypasses the burner and re-mixes at turbine inlet")
     power_extraction_hp: float = Field(0.0, ge=0.0, description="Shaft power extraction, hp (needs airflow or required thrust)")
 
+    # --- Duct and nozzle losses (defaults from NASA's pyCycle mixed-flow turbofan example) ---
+    bypass_duct_loss: float = Field(0.0107, ge=0.0, le=0.1, description="Bypass duct total-pressure loss, dPt/Pt")
+    core_duct_loss: float = Field(0.0107, ge=0.0, le=0.1, description="Core duct loss, turbine exit to mixer, dPt/Pt")
+    nozzle_cfg: float = Field(0.9933, ge=0.9, le=1.0, description="Nozzle gross thrust coefficient")
+
     @model_validator(mode="after")
     def _need_condition(self):
         if self.T0 is None and self.altitude_ft is None:

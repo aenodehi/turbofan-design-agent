@@ -557,7 +557,7 @@
     "engine_type": "mixed_afterburning",
     "objective": "minimum TSFC",
     "max_airflow_lbm_per_sec": null,
-    "max_fan_diameter_ft": 2.86,
+    "max_fan_diameter_ft": 2.875,
     "Tt4_max_R": 3200,
     "Tt7_max_R": 3600,
     "checkpoint": true,
