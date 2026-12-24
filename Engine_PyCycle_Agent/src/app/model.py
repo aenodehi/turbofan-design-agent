@@ -479,14 +479,38 @@ def _residual_check(p, inp: dict, ab_on: bool, by_thrust: bool) -> list[str]:
     return bad
 
 
+# Station numbers follow SAE AS755.
 STATIONS = [
     ("0", "fc.Fl_O", "Free stream"), ("2", "inlet.Fl_O", "Fan face"),
-    ("13", "fan.Fl_O", "Fan exit"), ("16", "bypass_duct.Fl_O", "Bypass at mixer"),
+    ("13", "splitter.Fl_O2", "Fan exit, bypass"), ("16", "bypass_duct.Fl_O", "Bypass at mixer"),
+    ("25", "splitter.Fl_O1", "HP compressor inlet"),
     ("3", "hpc.Fl_O", "Compressor exit"), ("4", "burner.Fl_O", "Burner exit"),
-    ("4.5", "hpt.Fl_O", "HPT exit"), ("5", "lpt.Fl_O", "LPT exit"),
-    ("6", "lpt_duct.Fl_O", "Core at mixer"), ("6A", "mixer_duct.Fl_O", "Mixer exit"),
-    ("7", "afterburner.Fl_O", "Afterburner exit"), ("9", "nozz.Fl_O", "Nozzle exit"),
+    ("45", "hpt.Fl_O", "HP turbine exit"), ("5", "lpt.Fl_O", "LP turbine exit (EGT)"),
+    ("6", "lpt_duct.Fl_O", "Core at mixer"), ("64", "mixer_duct.Fl_O", "Mixer exit"),
+    ("7", "afterburner.Fl_O", "Afterburner exit"), ("8", "nozz.Throat", "Nozzle throat"), ("9", "nozz.Fl_O", "Nozzle exit"),
 ]
+
+
+def station_table(p, scale: float = 1.0) -> list[dict]:
+    """Station data of a solved problem; scale multiplies flows and areas (an
+    engine of another size at the same conditions)."""
+    g = lambda n, u=None: _v(p, n, u)
+    rows = []
+    for sid, pre, name in STATIONS:
+        # the throat has static outputs only; its totals are those of the nozzle exit
+        tot = "nozz.Fl_O" if pre == "nozz.Throat" else pre
+        Tt, Pt = g(f"{tot}:tot:T", "degR"), g(f"{tot}:tot:P", "psi")
+        W = g(f"{tot}:stat:W", "lbm/s") * scale
+        row = {"station": sid, "name": name, "Tt_R": round(Tt, 1), "Pt_psia": round(Pt, 3),
+               "W_lbm_per_s": round(W, 3),
+               "W_corrected_lbm_per_s": round(W * math.sqrt(Tt / 518.67) / (Pt / 14.696), 3)}
+        try:
+            row["Mach"] = round(g(f"{pre}:stat:MN"), 4)
+            row["area_ft2"] = round(g(f"{pre}:stat:area", "ft**2") * scale, 4)
+        except KeyError:
+            pass
+        rows.append(row)
+    return rows
 
 
 def _prepare(inp: dict) -> tuple[dict, bool, bool]:
@@ -555,18 +579,6 @@ def _collect(p, inp: dict, ab_on: bool) -> dict:
     gc, J = 32.174, 778.169
     ke = (W9 * V9 ** 2 - W * V0 ** 2) / (2 * gc)              # ft*lbf/s
     q_fuel = (wf_main_ideal + wf_ab_ideal) * 18400.0 * J                   # nominal LHV for the efficiency only
-    stations = []
-    for sid, pre, name in STATIONS:
-        row = {"station": sid, "name": name,
-               "Tt_R": round(g(f"{pre}:tot:T", "degR"), 1),
-               "Pt_psia": round(g(f"{pre}:tot:P", "psi"), 3),
-               "W_lbm_per_s": round(g(f"{pre}:stat:W", "lbm/s"), 3)}
-        try:
-            row["Mach"] = round(g(f"{pre}:stat:MN"), 4)
-            row["area_ft2"] = round(g(f"{pre}:stat:area", "ft**2"), 4)
-        except Exception:
-            pass
-        stations.append(row)
     return {
         "model": "pyCycle two-spool mixed-flow turbofan, real gas (CEA), design point",
         "net_thrust_lbf": round(fn, 2),
@@ -592,6 +604,7 @@ def _collect(p, inp: dict, ab_on: bool) -> dict:
         "Pt3_psia": round(g("hpc.Fl_O:tot:P", "psi"), 2),
         "Tt4_R": round(g("burner.Fl_O:tot:T", "degR"), 1),
         "Tt7_R": round(g("afterburner.Fl_O:tot:T", "degR"), 1),
+        "EGT_R": round(g("lpt.Fl_O:tot:T", "degR"), 1),
         "jet_velocity_ft_per_sec": round(V9, 1),
         "nozzle_exit_mach": round(g("nozz.Fl_O:stat:MN"), 4),
         "nozzle_throat_area_ft2": round(g("nozz.Throat:stat:area", "ft**2"), 4),
@@ -605,7 +618,7 @@ def _collect(p, inp: dict, ab_on: bool) -> dict:
             "cooling": round(g("bld3.cool3:stat:W", "lbm/s"), 4),
             "exit": round(W9, 3),
         },
-        "stations": stations,
+        "stations": station_table(p),
         "method_note": (
             "NASA pyCycle (OpenMDAO), two spools (fan+LPT, HPC+HPT), chemical-equilibrium "
             "gas properties for Jet-A combustion products. Design point only: the bypass ratio "

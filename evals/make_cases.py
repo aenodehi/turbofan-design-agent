@@ -70,7 +70,7 @@ CASES = [
     case("tight_airflow", "tight", "Airflow limit close to the smallest engine that meets thrust.", "feasible",
          max_airflow_lbm_per_sec=228),
     case("tight_fan_diameter", "tight", "Fan diameter limit close to the smallest engine.", "feasible",
-         max_fan_diameter_ft=2.86),
+         max_fan_diameter_ft=2.875),
     case("tight_combined", "tight", "Cruise SFC and airflow limits together.", "feasible",
          max_airflow_lbm_per_sec=240, edit_points={"cruise_m085_36k": {"max_sfc": 1.05}}),
     # --- infeasible: no design in the space meets everything

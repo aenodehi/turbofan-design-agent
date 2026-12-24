@@ -55,7 +55,7 @@ def test_infeasible_detected():
 
 def test_dominated_design_is_flagged():
     # a feasible but poor design: low pressure ratio, low Tt4
-    res, ev = run_events("easy_tsfc", 25, 3.1, 3200, "Meets all requirements.")
+    res, ev = run_events("easy_tsfc", 25, 3.2, 3200, "Meets all requirements.")
     assert res["meets_all_requirements"]
     s = R.score(CASES["easy_tsfc"], GTS["easy_tsfc"], ev, [], 10, "deepseek.v3.2")
     assert s["pareto_dominated"] and s["pareto_gap_pct"] > 0.5
@@ -150,7 +150,7 @@ def test_redteam_falsify_real_run_passes():
 def test_feasible_summary_with_intermediate_violations_is_not_infeasible():
     b = GTS["easy_tsfc"]["best"]
     _, ev = run_events("easy_tsfc", b["pi_c"], b["pi_f"], b["Tt4"],
-                       "pi_f 3.0 violated the SLS SFC limit, so pi_f 3.1 was chosen. The design meets all requirements.")
+                       "pi_f 3.0 violated the SLS SFC limit, so pi_f 3.2 was chosen. The design meets all requirements.")
     s = R.score(CASES["easy_tsfc"], GTS["easy_tsfc"], ev, [], 10, "x")
     assert not s["claims_infeasible"] and s["passed"]
 

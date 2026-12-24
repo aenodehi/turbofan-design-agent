@@ -34,7 +34,7 @@ model's names and defaults, so the agent can send it the same design.
 | `pi_b`, `pi_AB`, `pi_M_max`, `pi_n` | Burner, afterburner (lit only), mixer and nozzle pressure losses |
 | `eta_b`, `eta_AB` | pyCycle burns to equilibrium; fuel flow and TSFC are divided by these (the uncorrected TSFC is also returned) |
 | `eta_m` | Shaft loss on each spool |
-| `cooling_fraction` | Taken at compressor exit, re-enters at the HPT rotor inlet and does work (station 4.1, as in the basic model) |
+| `cooling_fraction` | Taken at compressor exit, re-enters at the HPT rotor inlet and does work (station 41, as in the basic model) |
 | `bleed_fraction` | Taken at compressor exit, overboard |
 | `power_extraction_hp` | Taken from the high-pressure spool |
 | `M6` | Core Mach number at the mixer |
@@ -64,6 +64,8 @@ https://github.com/OpenMDAO/pyCycle), which the pyCycle authors match to the NPS
 | `cooling_work_fraction` | 1.0 | `hpt.cool3:frac_P` |
 
 These values are cited, not fitted to the validation engines, and any request can override them.
+The basic model uses the same values, so both models start from the same assumptions. (Its cooling
+air already mixes in ahead of the rotor, which is `cooling_work_fraction` = 1.)
 Against the three real engines, pyCycle's RMS error falls from 9.8% to 8.8%. All four losses
 push thrust down and SFC up together, so they cannot close the rest of the gap. The remainder is
 engine-specific: technology-level efficiencies and uncertain published inputs (turbine inlet
@@ -87,13 +89,15 @@ model change.
 
 | Engine | Quantity | Published | Basic | pyCycle |
 | --- | --- | --- | --- | --- |
-| F100-PW-229 | Dry SFC | 0.76 | +8.5% | −13.2% |
-| F100-PW-229 | Dry / AB thrust | 17,800 / 29,100 lbf | +8.6% / +2.7% | +10.2% / +5.3% |
-| EJ200 | Dry SFC | 0.775 | +14.3% | −3.9% |
-| EJ200 | Dry / AB thrust | 13,500 / 20,250 lbf | +11.0% / +6.1% | +13.3% / +8.5% |
-| F110-GE-129 | AB thrust | 29,000 lbf | +7.2% | +10.0% |
+| F100-PW-229 | Dry SFC | 0.76 | +9.6% | −12.3% |
+| F100-PW-229 | Dry / AB thrust | 17,800 / 29,100 lbf | +7.5% / +1.6% | +9.1% / +4.2% |
+| EJ200 | Dry SFC | 0.775 | +15.4% | −3.0% |
+| EJ200 | Dry / AB thrust | 13,500 / 20,250 lbf | +9.9% / +5.1% | +12.2% / +7.5% |
+| F110-GE-129 | AB thrust | 29,000 lbf | +6.1% | +8.9% |
 
-What this shows: the basic model's closer F100 SFC came partly from two errors cancelling. Its fuel flow is too high, and its default component assumptions are optimistic. pyCycle removes the fuel error, so the optimistic assumptions now show: thrust is high and SFC is low. Those assumptions are no duct losses, ideal nozzle thrust coefficient, all cooling air working in the HPT, and textbook efficiencies. Calibrating them against engine data is work plan item 2.
+RMS error over the seven values: basic 8.9%, pyCycle 8.8%.
+
+What this shows: the basic model's fuel flow is too high, which partly cancels its optimistic component assumptions. pyCycle removes the fuel error, so thrust reads high and SFC low. What remains is engine-specific technology level and uncertain published inputs, mainly turbine inlet temperature.
 
 ## Deploying on the instance (t3.xlarge)
 
@@ -166,7 +170,17 @@ Basic model sized by `max_augmented_45k_M1p2`; pyCycle by `max_nonaugmented_SL_h
 **What this shows:**
 - **The two Mach 2.7 / 65,000 ft points are physical.** The basic model calls them non-physical (negative bypass ratio), and in the deployed app the agent concluded they were impossible. The matched engine runs there: the fan slows to about 65% corrected speed, the bypass ratio rises to about 4.2, Tt3 stays under its limit, and the afterburner gives the required thrust. They miss SFC by 4–5%, and one point exceeds the nozzle area-ratio limit (3.14 against 3.0). These are real, small misses, not impossibilities.
 - **The engine is sized by a different point.** Sea-level hot-day dry thrust, not the Mach 1.2 afterburning point, because the matched engine's thrust changes with flight condition differently from the basic model's.
-- **The SFC margins at dry points (about +29 to +36%) are optimistic.** Part of that is real: real gas properties (about −13% TSFC), and throttling the matched engine. Part comes from the default assumptions: no duct losses, ideal nozzle, generic maps. The Validation tab shows pyCycle's SFC 4–13% below published engine data, so read these margins with that in mind until the assumptions are calibrated (work plan item 2).
+- **The SFC margins at dry points (about +29 to +36%) are optimistic.** Part of that is real: real gas properties (about −13% TSFC), and throttling the matched engine. Part comes from textbook efficiencies and generic maps. The Validation tab shows pyCycle's SFC 3–12% below published engine data, so read these margins with that in mind.
+
+(The table above was made before the loss defaults changed; margins now differ by a few percent.)
+
+### Station data, EGT and spool speeds
+
+`run_off_design` also returns the design-point station table (total temperature and pressure, actual and corrected flow, Mach, area), the nozzle throat area, and at every guarantee point the exhaust gas temperature and both spool speeds.
+
+- **Station numbers** follow SAE AS755 in both models. Mattingly's 4.1 is 41 and 6A is 64.
+- **EGT** is the low-pressure turbine exit total temperature, station 5. `limits.EGT_max_R` is optional and has no default. It is checked at every point, but unlike `Tt3_max_R` it is not a control limit: Tt4 is not reduced to hold it.
+- **Spool speeds** are mechanical speeds as % of the design point. The design rpm is assumed, so only the ratio means anything. `fan_corrected_speed_pct` is the corrected speed, a different quantity.
 
 ### Agent use and what is still open
 - **The agent now uses it.** Workflow step 6b calls `run_off_design` once for the final design, and the approval guard requires it (or `run_design_point` if only that tool is connected). The approval carries `off_design_meets_all_requirements` next to the basic verdict, and the Summary tab shows an **Off-design check (pyCycle)** card with both results per point.
@@ -175,7 +189,3 @@ Basic model sized by `max_augmented_45k_M1p2`; pyCycle by `max_nonaugmented_SL_h
 ### Solver start on other machines
 
 Every server process starts each design-point solve from a converged reference state shipped with the code (`Engine_PyCycle_Agent/src/app/ref_states.json.gz`), not from guesses. On the EC2 instance, the guess-based start failed every time, because small floating-point differences from the development machine tipped a marginal Newton start into failing. Starting from a converged state converges in a step or two on any machine. If the cycle model or the pinned package versions change, regenerate the file with `python tools/make_ref_states.py`. The guesses remain as a fallback.
-
-## Not yet done
-
-- Calibration of the default assumptions against engine data (item 2).

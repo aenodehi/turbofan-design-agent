@@ -251,12 +251,17 @@ def _point_result(po, design: dict, scale: float, ab_on: bool) -> dict:
         "bypass_ratio": g("splitter.BPR"),
         "Tt3_R": g("hpc.Fl_O:tot:T", "degR"), "Pt3_psia": g("hpc.Fl_O:tot:P", "psi"),
         "Tt4_R": g("burner.Fl_O:tot:T", "degR"),
+        "EGT_R": g("lpt.Fl_O:tot:T", "degR"),
         "Tt7_R": g("afterburner.Fl_O:tot:T", "degR") if ab_on else None,
         "fan_pressure_ratio": g("fan.PR"), "hpc_pressure_ratio": g("hpc.PR"),
         "overall_pressure_ratio": g("perf.OPR"),
         "f_overall": (wf_main + wf_ab) / W,
         "nozzle_area_ratio": a9 / a8 if a8 > 0 else None,
         "nozzle_throat_vs_design": None,
+        # mechanical speeds relative to the design point (the design rpm itself is
+        # assumed, so only the ratio is meaningful)
+        "lp_spool_speed_pct": 100 * g("LP_Nmech", "rpm") / M.LP_NMECH_RPM,
+        "hp_spool_speed_pct": 100 * g("HP_Nmech", "rpm") / M.HP_NMECH_RPM,
         "fan_corrected_speed_pct": None, "hpc_corrected_speed_pct": None,
         "_Nc": (g("fan.Nc", "rpm"), g("hpc.Nc", "rpm")),
         "_A8_ft2": a8,
@@ -267,7 +272,8 @@ def _realism(r: dict, limits: dict) -> list[str]:
     out = []
     checks = (("Tt3_max_R", "Tt3_R", "Tt3"), ("Pt3_max_psia", "Pt3_psia", "Pt3"),
               ("f_overall_max", "f_overall", "overall fuel-air ratio"),
-              ("nozzle_area_ratio_max", "nozzle_area_ratio", "nozzle A9/A8"))
+              ("nozzle_area_ratio_max", "nozzle_area_ratio", "nozzle A9/A8"),
+              ("EGT_max_R", "EGT_R", "EGT"))
     for lim, key, label in checks:
         v, mx = r.get(key), (limits or {}).get(lim)
         if mx is not None and v is not None and v > mx * (1 + 1e-6):
@@ -289,6 +295,7 @@ def run_off_design(design: dict, guarantee_points: list[dict], limits: dict | No
         pd = M._solve_design_locked(ref, False, False, THERMO)
         d = _design_data(pd)
         des_fn = M._v(pd, "perf.Fn", "lbf")
+        des_egt = M._v(pd, "lpt.Fl_O:tot:T", "degR")
         des_cond = {"M0": ref["M0"], "altitude_ft": ref["altitude_ft"], "delta_T_F": ref["delta_T_F"]}
         tt3_lim = limits.get("Tt3_max_R")
         anchors = {}
@@ -459,6 +466,7 @@ def run_off_design(design: dict, guarantee_points: list[dict], limits: dict | No
                 "realism_violations": _realism(r, limits),
             })
             rows.append(row)
+        stations = M.station_table(pd, scale)
 
     ok_rows = [r for r in rows if "error" not in r]
     meets_all = bool(rows) and len(ok_rows) == len(rows) and all(
@@ -468,7 +476,9 @@ def run_off_design(design: dict, guarantee_points: list[dict], limits: dict | No
         "design_point": {"M0": ref["M0"], "altitude_ft": ref["altitude_ft"], "pi_c": design["pi_c"],
                          "pi_f": design["pi_f"], "Tt4_R": design["Tt4"],
                          "net_thrust_lbf": round(des_fn * scale, 1),
-                         "airflow_lbm_per_sec": round(REF_AIRFLOW * scale, 2)},
+                         "airflow_lbm_per_sec": round(REF_AIRFLOW * scale, 2),
+                         "EGT_R": round(des_egt, 1),
+                         "nozzle_throat_area_ft2": round(d["throat_in2"] / 144 * scale, 4)},
         "engine_scale": {"sizing_point": sizing_point, "design_airflow_lbm_per_sec": round(REF_AIRFLOW * scale, 2)},
         "points": rows,
         "meets_all_requirements": meets_all,
@@ -485,4 +495,5 @@ def run_off_design(design: dict, guarantee_points: list[dict], limits: dict | No
             "or to the required thrust. Engine scaled to just meet every full-power thrust "
             "requirement. Component maps are pyCycle's generic maps scaled to this design; no inlet "
             "spillage or installation losses. Conceptual-design fidelity."),
+        "stations": stations,           # design point; last, so a cut-off result keeps the points
     }

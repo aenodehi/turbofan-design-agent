@@ -252,8 +252,8 @@ this repository yet.
 - `evaluate_design` — one call that evaluates a candidate completely:
   design-point performance, engine size, station data, mass flows, flowpath,
   weight, every requirement and size limit, realism values (compressor exit
-  temperature and pressure, fuel-air ratio, nozzle area ratio; checked only
-  when the run sets limits), optional thrust/SFC design margins, seven conservation checks, and a list of
+  temperature and pressure, fuel-air ratio, nozzle area ratio, exhaust gas
+  temperature; checked only when the run sets limits), optional thrust/SFC design margins, seven conservation checks, and a list of
   violations.
 - Design space: when the requirements give `design_space` (bounds on π_c,
   π_f, Tt4), `evaluate_design` flags designs outside it as violations and
@@ -518,13 +518,13 @@ Reported honestly rather than as a green dashboard:
 - **Lengths and weight are estimates.** Faces are sized from Table 9-6
   corrected flow per area; lengths use rules of thumb (about ±20%); weight uses
   Raymer's statistics, held inside their bypass-ratio range. Against real
-  engines (`evals/validate_engines.py`) the Raymer weight is 30–42% heavy for
+  engines (`evals/validate_engines.py`) the Raymer weight is 28–39% heavy for
   the F100-PW-229 and EJ200; length is within 13%. Above bypass ratio 1 the
   afterburning weight is flat, so minimum-weight cases do not discriminate
   between those designs.
 - **Default assumptions have no cooling or bleed.** Against real engines dry
   thrust is then about 20% optimistic; with 12% cooling and 1.5% bleed it is
-  within 9%. Give realistic secondary flows for absolute numbers.
+  within 8%. Give realistic secondary flows for absolute numbers.
 - **Comparisons against real engine guarantees will show large positive
   margins**, largely because the omitted losses are real. This is expected and
   does not indicate design superiority.

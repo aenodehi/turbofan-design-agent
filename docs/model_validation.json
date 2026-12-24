@@ -1,7 +1,7 @@
 {
- "generated": "2026-12-16",
+ "generated": "2026-12-23",
  "script": "evals/compare_pycycle.py",
- "run_seconds": 319,
+ "run_seconds": 409,
  "models": {
   "basic": "Mattingly single-spool, constant cp (Engine_Sizing_Agent)",
   "pycycle": "NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent)"
@@ -24,8 +24,8 @@
      "published": 17800.0,
      "status": "published",
      "note": "intermediate (maximum non-augmented)",
-     "basic": 19336.0,
-     "basic_err_pct": 8.6,
+     "basic": 19142.0,
+     "basic_err_pct": 7.5,
      "pycycle": 19421.0,
      "pycycle_err_pct": 9.1
     },
@@ -35,8 +35,8 @@
      "published": 0.76,
      "status": "secondary",
      "note": "",
-     "basic": 0.825,
-     "basic_err_pct": 8.5,
+     "basic": 0.833,
+     "basic_err_pct": 9.6,
      "pycycle": 0.666,
      "pycycle_err_pct": -12.3
     },
@@ -46,8 +46,8 @@
      "published": 29100.0,
      "status": "published",
      "note": "",
-     "basic": 29872.0,
-     "basic_err_pct": 2.7,
+     "basic": 29566.0,
+     "basic_err_pct": 1.6,
      "pycycle": 30323.0,
      "pycycle_err_pct": 4.2
     }
@@ -104,8 +104,8 @@
      "published": 29000.0,
      "status": "published",
      "note": "thrust class",
-     "basic": 31090.0,
-     "basic_err_pct": 7.2,
+     "basic": 30757.0,
+     "basic_err_pct": 6.1,
      "pycycle": 31574.0,
      "pycycle_err_pct": 8.9
     }
@@ -162,8 +162,8 @@
      "published": 13500.0,
      "status": "published",
      "note": "",
-     "basic": 14979.0,
-     "basic_err_pct": 11.0,
+     "basic": 14835.0,
+     "basic_err_pct": 9.9,
      "pycycle": 15146.0,
      "pycycle_err_pct": 12.2
     },
@@ -173,8 +173,8 @@
      "published": 0.775,
      "status": "range",
      "note": "0.74-0.81 published; midpoint used",
-     "basic": 0.886,
-     "basic_err_pct": 14.3,
+     "basic": 0.894,
+     "basic_err_pct": 15.4,
      "pycycle": 0.752,
      "pycycle_err_pct": -3.0
     },
@@ -184,8 +184,8 @@
      "published": 20250.0,
      "status": "range",
      "note": "90 kN (Rolls-Royce); MTU gives the 20,000 lbf class",
-     "basic": 21488.0,
-     "basic_err_pct": 6.1,
+     "basic": 21277.0,
+     "basic_err_pct": 5.1,
      "pycycle": 21762.0,
      "pycycle_err_pct": 7.5
     }
@@ -243,8 +243,8 @@
   {
    "case": "Cruise M0.9 36k dry",
    "basic": {
-    "Fs": 47.3934,
-    "tsfc": 0.8455,
+    "Fs": 46.7095,
+    "tsfc": 0.8579,
     "bpr": 2.3567,
     "f": 0.0374
    },
@@ -255,16 +255,16 @@
     "f": 0.0323
    },
    "diff_pct": {
-    "Fs": -2.9,
-    "tsfc": -12.5,
+    "Fs": -1.5,
+    "tsfc": -13.8,
     "bpr": 2.7
    }
   },
   {
    "case": "Cruise M0.9 36k AB",
    "basic": {
-    "Fs": 107.5776,
-    "tsfc": 1.9279,
+    "Fs": 106.3144,
+    "tsfc": 1.9508,
     "bpr": 2.3567,
     "f": 0.0374
    },
@@ -275,16 +275,16 @@
     "f": 0.0323
    },
    "diff_pct": {
-    "Fs": 0.3,
-    "tsfc": -7.2,
+    "Fs": 1.5,
+    "tsfc": -8.2,
     "bpr": 2.7
    }
   },
   {
    "case": "Cruise M0.9 high OPR",
    "basic": {
-    "Fs": 62.2475,
-    "tsfc": 0.9086,
+    "Fs": 61.4733,
+    "tsfc": 0.9201,
     "bpr": 1.238,
     "f": 0.0352
    },
@@ -295,16 +295,16 @@
     "f": 0.0301
    },
    "diff_pct": {
-    "Fs": -2.8,
-    "tsfc": -13.7,
+    "Fs": -1.6,
+    "tsfc": -14.8,
     "bpr": 4.0
    }
   },
   {
    "case": "Cruise M0.9 low OPR",
    "basic": {
-    "Fs": 34.4747,
-    "tsfc": 0.8156,
+    "Fs": 33.8632,
+    "tsfc": 0.8303,
     "bpr": 3.5979,
     "f": 0.0359
    },
@@ -315,16 +315,16 @@
     "f": 0.0306
    },
    "diff_pct": {
-    "Fs": -3.5,
-    "tsfc": -12.7,
+    "Fs": -1.8,
+    "tsfc": -14.3,
     "bpr": 1.5
    }
   },
   {
    "case": "Sea-level static dry",
    "basic": {
-    "Fs": 69.1509,
-    "tsfc": 0.6961,
+    "Fs": 68.4201,
+    "tsfc": 0.7036,
     "bpr": 1.6092,
     "f": 0.0349
    },
@@ -335,16 +335,16 @@
     "f": 0.0299
    },
    "diff_pct": {
-    "Fs": -1.8,
-    "tsfc": -14.9,
+    "Fs": -0.8,
+    "tsfc": -15.8,
     "bpr": 4.1
    }
   },
   {
    "case": "Sea-level static AB",
    "basic": {
-    "Fs": 114.3116,
-    "tsfc": 1.7818,
+    "Fs": 113.0665,
+    "tsfc": 1.8014,
     "bpr": 1.6092,
     "f": 0.0349
    },
@@ -355,16 +355,16 @@
     "f": 0.0299
    },
    "diff_pct": {
-    "Fs": -0.0,
-    "tsfc": -7.2,
+    "Fs": 1.1,
+    "tsfc": -8.2,
     "bpr": 4.0
    }
   },
   {
    "case": "SLS hot day (+40 F) dry",
    "basic": {
-    "Fs": 72.2872,
-    "tsfc": 0.7435,
+    "Fs": 71.523,
+    "tsfc": 0.7514,
     "bpr": 1.2349,
     "f": 0.0334
    },
@@ -375,16 +375,16 @@
     "f": 0.0284
    },
    "diff_pct": {
-    "Fs": -1.9,
-    "tsfc": -15.8,
+    "Fs": -0.9,
+    "tsfc": -16.7,
     "bpr": 5.6
    }
   },
   {
    "case": "Supersonic M1.6 40k AB",
    "basic": {
-    "Fs": 110.9793,
-    "tsfc": 1.7982,
+    "Fs": 109.6655,
+    "tsfc": 1.8198,
     "bpr": 0.9801,
     "f": 0.0322
    },
@@ -395,16 +395,16 @@
     "f": 0.0272
    },
    "diff_pct": {
-    "Fs": 0.7,
-    "tsfc": -7.9,
+    "Fs": 1.9,
+    "tsfc": -9.0,
     "bpr": 7.2
    }
   },
   {
    "case": "Supersonic M1.6 40k dry",
    "basic": {
-    "Fs": 45.8603,
-    "tsfc": 1.0375,
+    "Fs": 45.0831,
+    "tsfc": 1.0554,
     "bpr": 1.7987,
     "f": 0.037
    },
@@ -415,16 +415,16 @@
     "f": 0.0324
    },
    "diff_pct": {
-    "Fs": -3.9,
-    "tsfc": -12.1,
+    "Fs": -2.2,
+    "tsfc": -13.6,
     "bpr": 5.7
    }
   },
   {
    "case": "M0.9 with cooling + bleed",
    "basic": {
-    "Fs": 47.7403,
-    "tsfc": 0.8771,
+    "Fs": 47.0528,
+    "tsfc": 0.8899,
     "bpr": 1.7785,
     "f": 0.0374
    },
@@ -435,16 +435,16 @@
     "f": 0.028
    },
    "diff_pct": {
-    "Fs": -3.3,
-    "tsfc": -14.1,
+    "Fs": -1.9,
+    "tsfc": -15.3,
     "bpr": 6.5
    }
   },
   {
    "case": "M0.9 with power extraction",
    "basic": {
-    "Fs": 48.0225,
-    "tsfc": 0.8672,
+    "Fs": 47.3326,
+    "tsfc": 0.8799,
     "bpr": 2.2297,
     "f": 0.0374
    },
@@ -455,16 +455,16 @@
     "f": 0.0323
    },
    "diff_pct": {
-    "Fs": -2.9,
-    "tsfc": -12.6,
+    "Fs": -1.5,
+    "tsfc": -13.8,
     "bpr": 2.8
    }
   },
   {
    "case": "Low Tt4 2800 R",
    "basic": {
-    "Fs": 41.9142,
-    "tsfc": 0.8517,
+    "Fs": 41.2594,
+    "tsfc": 0.8652,
     "bpr": 2.1554,
     "f": 0.0313
    },
@@ -475,8 +475,8 @@
     "f": 0.0258
    },
    "diff_pct": {
-    "Fs": -3.9,
-    "tsfc": -14.7,
+    "Fs": -2.4,
+    "tsfc": -16.0,
     "bpr": 0.8
    }
   }

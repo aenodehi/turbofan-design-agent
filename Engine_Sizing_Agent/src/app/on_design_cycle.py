@@ -57,6 +57,11 @@ class CycleInputs:
     # taken at station 3, bypasses the burner and re-mixes at turbine inlet (4.1)
     power_extraction_hp: float = 0.0  # shaft power taken from the spool
     airflow_lbm_per_sec: float | None = None  # needed only when power_extraction_hp > 0
+    # --- Duct and nozzle losses the book's cycle treats as ideal (the defaults
+    # here reproduce Sec. 7-6; design.DEFAULT_ASSUMPTIONS sets the cited values) ---
+    bypass_duct_loss: float = 0.0  # dPt/Pt, station 13 to 16
+    core_duct_loss: float = 0.0  # dPt/Pt, station 5 to 6
+    nozzle_cfg: float = 1.0  # gross thrust coefficient
 
 
 @dataclass
@@ -168,7 +173,10 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
     tau_f = inp.pi_f ** ((inp.gamma_c - 1) / (inp.gamma_c * inp.e_f))
     eta_f = (inp.pi_f ** ((inp.gamma_c - 1) / inp.gamma_c) - 1) / (tau_f - 1)
 
-    pressure_match_term = 1 - (inp.pi_f / (inp.pi_c * inp.pi_b)) ** (
+    # Duct pressure ratios. The mixer match is Pt6 = Pt16, i.e. after the ducts;
+    # with no duct losses this is the book's Pt5 = Pt13.
+    pi_byp, pi_core = 1 - inp.bypass_duct_loss, 1 - inp.core_duct_loss
+    pressure_match_term = 1 - (inp.pi_f * pi_byp / (inp.pi_c * inp.pi_b * pi_core)) ** (
         (inp.gamma_t - 1) * inp.e_t / inp.gamma_t
     )
     # Spool power balance per unit core air (divided by cp_c*T0). With no
@@ -188,7 +196,7 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
     # BUG FIX: Eq. (7-95v) is Pt16/Pt6 = pi_f/(pi_c*pi_b*pi_t) -- the pi_t
     # term was originally missing here, which caused a math domain error
     # (negative value inside sqrt for M16) during the first smoke test.
-    Pt16_over_Pt6 = inp.pi_f / (inp.pi_c * inp.pi_b * pi_t)
+    Pt16_over_Pt6 = inp.pi_f * pi_byp / (inp.pi_c * inp.pi_b * pi_t * pi_core)
 
     M16 = sqrt(
         2
@@ -258,7 +266,7 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
     pi_M = inp.pi_M_max * pi_M_ideal
 
     # ---- Nozzle / afterburner (7-95ak - 7-95au) ----
-    Pt9_over_P9 = inp.P0_over_P9 * pi_r * pi_d * inp.pi_c * inp.pi_b * pi_t * pi_M
+    Pt9_over_P9 = inp.P0_over_P9 * pi_r * pi_d * inp.pi_c * inp.pi_b * pi_t * pi_core * pi_M
 
     if not inp.afterburner_on:
         Pt9_over_P9 = Pt9_over_P9 * inp.pi_n
@@ -282,10 +290,13 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
     f_O = f_core / (1 + alpha) + f_AB
     m_exit = (m41 + alpha) / (1 + alpha) + f_AB  # = 1 - bleed/(1+alpha) + f_O
 
+    # Cfg scales the gross thrust only, not the ram drag.
     F_over_m0 = (a0 / gc) * (
-        m_exit * V9_over_a0
+        inp.nozzle_cfg * (
+            m_exit * V9_over_a0
+            + m_exit * (R9 / R_c) * (T9_over_T0 / V9_over_a0) * (1 - inp.P0_over_P9) / inp.gamma_c
+        )
         - inp.M0
-        + m_exit * (R9 / R_c) * (T9_over_T0 / V9_over_a0) * (1 - inp.P0_over_P9) / inp.gamma_c
     )
     # BUG FIX: S must be in (lbm/hr)/lbf, but f_O/(F/m0) alone gives
     # (lbm/sec)/lbf -- missing the 3600 sec->hr conversion. Confirmed
@@ -309,20 +320,25 @@ def run_on_design_cycle(inp: CycleInputs) -> CycleOutputs:
     tt5 = Tt4_1 / inp.T0 * tau_t
     pt3 = pi_r * pi_d * inp.pi_c
     pt5 = pt3 * inp.pi_b * pi_t
+    pt6 = pt5 * pi_core
     tt6A = tt5 * tau_M
-    pt6A = pt5 * pi_M
+    pt6A = pt6 * pi_M
     tt7 = inp.Tt7 / inp.T0 if inp.afterburner_on else tt6A
     pt7 = pt6A * inp.pi_AB if inp.afterburner_on else pt6A
+    # Station numbers follow SAE AS755. Mattingly's 4.1 is 41 and 6A is 64.
     stations = {
         "0": (tau_r, pi_r),
         "2": (tau_r, pi_r * pi_d),
         "13": (tau_r * tau_f, pi_r * pi_d * inp.pi_f),
+        "16": (tau_r * tau_f, pi_r * pi_d * inp.pi_f * pi_byp),
         "3": (tau_r * tau_c, pt3),
         "4": (inp.Tt4 / inp.T0, pt3 * inp.pi_b),
-        "4.1": (Tt4_1 / inp.T0, pt3 * inp.pi_b),
+        "41": (Tt4_1 / inp.T0, pt3 * inp.pi_b),
         "5": (tt5, pt5),
-        "6A": (tt6A, pt6A),
+        "6": (tt5, pt6),
+        "64": (tt6A, pt6A),
         "7": (tt7, pt7),
+        "8": (tt7, pt7 * inp.pi_n),
         "9": (tt7, pt7 * inp.pi_n),
     }
     flows = {

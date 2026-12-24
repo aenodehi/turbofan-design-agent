@@ -92,5 +92,5 @@ class OffDesignPoint(PyCycleDesignRequest):
 class OffDesignRequest(BaseModel):
     design: OffDesignPoint = Field(..., description="The chosen design, same fields as run_design_point (thrust optional); the engine is designed dry at this point and sized from the guarantee table")
     guarantee_points: list[GuaranteePointIn] = Field(..., min_length=1, max_length=20)
-    limits: Optional[dict] = Field(None, description="Realism limits: Tt3_max_R (also used as the control limit), Pt3_max_psia, f_overall_max, nozzle_area_ratio_max")
+    limits: Optional[dict] = Field(None, description="Realism limits: Tt3_max_R (also used as the control limit), Pt3_max_psia, f_overall_max, nozzle_area_ratio_max, EGT_max_R (LP turbine exit temperature; checked, not controlled to)")
     design_margins: Optional[dict] = Field(None, description="Required margins in percent: {thrust_pct, sfc_pct}")

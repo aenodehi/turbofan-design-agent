@@ -45,9 +45,13 @@ def test_hot_day_shifts_temperature_only():
     assert hot["P0_psia"] == pytest.approx(std["P0_psia"])
 
 
+IDEAL = {"bypass_duct_loss": 0.0, "core_duct_loss": 0.0, "nozzle_cfg": 1.0}
+
+
 def test_zero_secondary_flows_reproduce_validated_cycle():
     # Dec 4 production run, pi_c 25, pi_f 4.5, AB on, T0 390 R
-    a = assumptions_with(None)
+    # (textbook cycle: no duct losses, ideal nozzle coefficient)
+    a = assumptions_with(IDEAL)
     out = cycle(resolve_condition(0.9, None, 390.0), 3200, 3600, 25, 4.5, True, a)
     assert out.F_over_m0 == pytest.approx(115.5647, rel=1e-5)
     assert out.S == pytest.approx(1.78926, rel=1e-5)
@@ -68,8 +72,14 @@ def test_stations_are_consistent():
     st = {r["station"]: r for r in station_table(out, cond, 100.0, a, True)}
     assert st["4"]["Tt_R"] == pytest.approx(3200)
     assert st["7"]["Tt_R"] == pytest.approx(3600)
-    # mixer pressure match: Pt5 = Pt13
-    assert st["5"]["Pt_psia"] == pytest.approx(st["13"]["Pt_psia"])
+    # mixer pressure match after the ducts: Pt6 = Pt16
+    assert st["6"]["Pt_psia"] == pytest.approx(st["16"]["Pt_psia"])
+    assert st["16"]["Pt_psia"] == pytest.approx(st["13"]["Pt_psia"] * (1 - 0.0107))
+    # SAE AS755 numbers; corrected flow is actual flow referred to sea-level static
+    assert list(st) == ["0", "2", "13", "16", "3", "4", "41", "5", "6", "64", "7", "8", "9"]
+    s2 = st["2"]
+    assert s2["corrected_flow_lbm_per_sec"] == pytest.approx(
+        100.0 * (s2["Tt_R"] / 518.67) ** 0.5 / (s2["Pt_psia"] / 14.696))
     assert st["3"]["Pt_psia"] / st["2"]["Pt_psia"] == pytest.approx(25)
     assert all(r["area_ft2"] is None or r["area_ft2"] > 0 for r in st.values())
 
@@ -222,3 +232,32 @@ def test_map_advice_points_only_where_the_objective_improves():
     for row in m["rows"]:
         if row[4] is not None and f"and {row[2]:g} (better" in m["next_step"] and row[1] == b["pi_c"]:
             assert row[4] < b["objective"]
+
+
+def test_unequal_duct_losses_conserve_and_cost_thrust():
+    cond = resolve_condition(0.9, 36000, None)
+    ideal = assumptions_with(IDEAL)
+    lossy = assumptions_with({"bypass_duct_loss": 0.06, "core_duct_loss": 0.01, "nozzle_cfg": 0.98})
+    base = cycle(cond, 3200, 3600, 25, 4.5, False, ideal)
+    out = cycle(cond, 3200, 3600, 25, 4.5, False, lossy)
+    assert D.conservation(out, cond, lossy)["all_ok"]
+    assert out.F_over_m0 < base.F_over_m0
+    assert out.eta_O == pytest.approx(
+        cond["M0"] * out.a0 * out.F_over_m0 / (out.f_O * lossy["h_PR"] * 778.16), rel=1e-6)
+
+
+def test_cfg_scales_gross_thrust_only():
+    cond = resolve_condition(0.9, 36000, None)
+    f = {c: cycle(cond, 3200, 3600, 25, 4.5, False, assumptions_with(dict(IDEAL, nozzle_cfg=c))) for c in (1.0, 0.98)}
+    ram = 0.9 * f[1.0].a0 / 32.174
+    assert f[0.98].F_over_m0 + ram == pytest.approx(0.98 * (f[1.0].F_over_m0 + ram))
+
+
+def test_egt_limit_is_optional_and_checked():
+    free = D.evaluate_design(dict(_D, pi_c=30, pi_f=4), 5000, _GP)
+    egt = free["performance"]["exhaust_gas_temperature_R"]
+    assert egt == pytest.approx(next(s["Tt_R"] for s in free["stations"] if s["station"] == "5"))
+    assert not any("EGT" in v for v in free["violations"])
+    capped = D.evaluate_design(dict(_D, pi_c=30, pi_f=4), 5000, _GP, limits={"EGT_max_R": egt - 50})
+    assert any(v.startswith("design point: EGT") for v in capped["violations"])
+    assert not capped["meets_all_requirements"]

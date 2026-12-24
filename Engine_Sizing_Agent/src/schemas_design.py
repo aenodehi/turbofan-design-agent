@@ -26,8 +26,9 @@ class DesignPoint(BaseModel):
             "Overrides of component assumptions, keyed by name: e_c, e_f, e_t, eta_b, "
             "eta_AB, eta_m, pi_d_max, pi_b, pi_AB, pi_M_max, pi_n, P0_over_P9, M6, "
             "h_PR, gamma_c, cp_c, gamma_t, cp_t, gamma_AB, cp_AB, bleed_fraction, "
-            "cooling_fraction, power_extraction_hp. Omitted keys use Mattingly "
-            "Example 7-10 defaults."
+            "cooling_fraction, power_extraction_hp, bypass_duct_loss, core_duct_loss, "
+            "nozzle_cfg. Omitted keys use the defaults (Mattingly Example 7-10; duct "
+            "losses and nozzle_cfg from NASA's pyCycle example)."
         ),
     )
 
@@ -103,7 +104,7 @@ class EvaluateDesignRequest(BaseModel):
     max_airflow_lbm_per_sec: Optional[float] = Field(None, gt=0, description="Size limit: maximum sea-level static airflow")
     max_fan_diameter_ft: Optional[float] = Field(None, gt=0, description="Size limit: maximum fan tip diameter")
     sizing: Optional[dict] = None
-    limits: Optional[dict] = Field(None, description="Realism limits to check (off unless set). Keys: Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max; typical values 1700, 600, 0.067, 3.0")
+    limits: Optional[dict] = Field(None, description="Realism limits to check (off unless set). Keys: Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max, EGT_max_R (turbine exit temperature, only if the specification gives one); typical values 1700, 600, 0.067, 3.0, none")
     design_margins: Optional[dict] = Field(None, description="Required margins in percent: {thrust_pct, sfc_pct}. A point passes only if it beats the requirement by this much")
     design_space: Optional[dict] = Field(None, description="Bounds from the requirements, e.g. {\"pi_c\": [10, 40], \"pi_f\": [1.8, 6.0], \"Tt4_R\": [2600, null]}; designs outside are violations. Pass it whenever the requirements give it")
     rationale: Optional[str] = Field(None, description="One sentence: why you are trying this candidate (shown in the iteration log)")

@@ -29,9 +29,14 @@ DEFAULT_ASSUMPTIONS = {
     "eta_b": 0.99, "eta_AB": 0.95, "eta_m": 0.99,
     "P0_over_P9": 1.0, "M6": 0.4,
     "bleed_fraction": 0.0, "cooling_fraction": 0.0, "power_extraction_hp": 0.0,
+    # Same values as Engine_PyCycle_Agent (model.CAL): NASA's pyCycle mixed-flow
+    # turbofan example. pyCycle's fourth loss, cooling work fraction = 1, is
+    # what this model already assumes (cooling air mixes in ahead of the rotor).
+    "bypass_duct_loss": 0.0107, "core_duct_loss": 0.0107, "nozzle_cfg": 0.9933,
 }
 ASSUMPTION_SOURCE = (
     "Mattingly, Elements of Gas Turbine Propulsion, Example 7-10 defaults; "
+    "duct losses and nozzle thrust coefficient from NASA's pyCycle mixed-flow turbofan example; "
     "bleed, cooling and power extraction default to zero unless set."
 )
 
@@ -71,7 +76,8 @@ _GC = 32.174
 # and still be unbuildable; these catch that. Off by default (None): the
 # values are always reported, but only a limit a run sets is checked.
 # TYPICAL_LIMITS are suggested values for current technology.
-DEFAULT_LIMITS = {"Tt3_max_R": None, "Pt3_max_psia": None, "f_overall_max": None, "nozzle_area_ratio_max": None}
+DEFAULT_LIMITS = {"Tt3_max_R": None, "Pt3_max_psia": None, "f_overall_max": None, "nozzle_area_ratio_max": None,
+                  "EGT_max_R": None}
 TYPICAL_LIMITS = {
     "Tt3_max_R": 1700.0,  # compressor exit temperature (disk and casing materials)
     "Pt3_max_psia": 600.0,  # compressor exit pressure (casing and disk loads)
@@ -82,6 +88,8 @@ LIMITS_SOURCE = (
     "Checked only when the run sets them. Typical values for current technology: compressor exit "
     "temperature about 1,600-1,800 R, compressor exit pressure casing limit, "
     "stoichiometric fuel-air ratio 0.067, nozzle exit/throat area ratio up to about 3. "
+    "EGT is the low-pressure turbine exit total temperature (station 5); it has no typical "
+    "value here because it is an engine rating, so set it only if the specification gives one. "
     "Fan tip speed is not checked because the cycle does not set shaft speed."
 )
 
@@ -159,7 +167,7 @@ def realism(out, cond: dict, limits: dict) -> dict:
     Pt3 = out.stations["3"][1] * P0 if P0 else None
     ar = _area_ratio(out.M9, out.gamma9) if out.gamma9 else None
     vals = {"Tt3_R": Tt3, "Pt3_psia": Pt3, "f_overall": out.f_O, "nozzle_area_ratio": ar,
-            "turbine_rotor_inlet_R": out.Tt4_1}
+            "turbine_rotor_inlet_R": out.Tt4_1, "EGT_R": out.stations["5"][0] * T0}
     v = []
     L = {k: limits.get(k) for k in DEFAULT_LIMITS}
     if L["Tt3_max_R"] is not None and Tt3 > L["Tt3_max_R"]:
@@ -170,6 +178,8 @@ def realism(out, cond: dict, limits: dict) -> dict:
         v.append(f"fuel-air {out.f_O:.4f} > {L['f_overall_max']}")
     if L["nozzle_area_ratio_max"] is not None and ar is not None and ar > L["nozzle_area_ratio_max"]:
         v.append(f"nozzle A9/A8 {ar:.2f} > {L['nozzle_area_ratio_max']:.2f}")
+    if L["EGT_max_R"] is not None and vals["EGT_R"] > L["EGT_max_R"]:
+        v.append(f"EGT {vals['EGT_R']:.0f} R > {L['EGT_max_R']:.0f} R")
     return {"values": vals, "violations": v}
 
 
@@ -187,7 +197,7 @@ def conservation(out, cond: dict, assumptions: dict, airflow: float | None = Non
     f_core = fl["fuel_main"] / core
     m41 = 1 - beta + f_core
     Tt2, Tt13, Tt3 = st["2"][0] * T0, st["13"][0] * T0, st["3"][0] * T0
-    Tt4, Tt41, Tt5, Tt6A = st["4"][0] * T0, st["4.1"][0] * T0, st["5"][0] * T0, st["6A"][0] * T0
+    Tt4, Tt41, Tt5, Tt6A = st["4"][0] * T0, st["41"][0] * T0, st["5"][0] * T0, st["64"][0] * T0
     cp_c, cp_t = a["cp_c"], a["cp_t"]
     checks = []
 
@@ -212,7 +222,7 @@ def conservation(out, cond: dict, assumptions: dict, airflow: float | None = Non
             cp_c * (Tt3 - Tt2) + alpha * cp_c * (Tt13 - Tt2) + p)
     # mixer energy and pressure match
     add("mixer energy", out.cp6A * Tt6A * (m41 + alpha), cp_t * Tt5 * m41 + cp_c * Tt13 * alpha)
-    add("mixer pressure match (Pt5 = Pt13)", st["5"][1], st["13"][1])
+    add("mixer pressure match (Pt6 = Pt16)", st["6"][1], st["16"][1])
     # mass balance through the engine (per unit inlet air)
     add("mass balance", fl["exit"], 1 + fl["fuel_main"] + fl["fuel_afterburner"] - fl["bleed"])
     # nozzle: jet velocity from the energy equation
@@ -280,7 +290,8 @@ def airflow_for(required_thrust_lbf: float | None, airflow: float | None,
 
 def station_table(out, cond: dict, airflow: float | None, assumptions: dict,
                   afterburner_on: bool) -> list[dict]:
-    """Absolute Tt, Pt, mass flow, Mach and area at each station."""
+    """Absolute Tt, Pt, mass flow, corrected flow, Mach and area at each
+    station. Station numbers follow SAE AS755."""
     T0, P0 = cond["T0_R"], cond["P0_psia"]
     R_c = _R_from_gamma_cp(assumptions["gamma_c"], assumptions["cp_c"])
     R_t = _R_from_gamma_cp(assumptions["gamma_t"], assumptions["cp_t"])
@@ -293,13 +304,16 @@ def station_table(out, cond: dict, airflow: float | None, assumptions: dict,
     rows = [
         ("0", "Free stream", 1.0, None, "cold"),
         ("2", "Fan face", 1.0, None, "cold"),
-        ("13", "Fan exit / bypass duct", fl["bypass"], out.M16, "cold"),
+        ("13", "Fan exit, bypass", fl["bypass"], None, "cold"),
+        ("16", "Bypass at mixer", fl["bypass"], out.M16, "cold"),
         ("3", "Compressor exit", core, DEFAULT_SIZING["M3"], "cold"),
         ("4", "Burner exit", core * (1 - assumptions["bleed_fraction"] - assumptions["cooling_fraction"]) + fl["fuel_main"], None, "hot"),
-        ("4.1", "Turbine nozzle throat", m41, 1.0, "hot"),
-        ("5", "Turbine exit / mixer core inlet", m41, assumptions["M6"], "hot"),
-        ("6A", "Mixer exit", m41 + fl["bypass"], out.M6A, "hot"),
+        ("41", "Turbine rotor inlet", m41, 1.0, "hot"),
+        ("5", "Turbine exit (EGT)", m41, None, "hot"),
+        ("6", "Core at mixer", m41, assumptions["M6"], "hot"),
+        ("64", "Mixer exit", m41 + fl["bypass"], out.M6A, "hot"),
         ("7", "Afterburner exit", fl["exit"], None, "ab" if afterburner_on else "hot"),
+        ("8", "Nozzle throat", fl["exit"], min(1.0, out.M9), "ab" if afterburner_on else "hot"),
         ("9", "Nozzle exit", fl["exit"], out.M9, "ab" if afterburner_on else "hot"),
     ]
     table = []
@@ -311,8 +325,10 @@ def station_table(out, cond: dict, airflow: float | None, assumptions: dict,
         if mdot and Pt and mach:
             gamma, R = gas[g]
             area = mdot * sqrt(Tt) / (Pt * 144.0 * _mfp(mach, gamma, R, _GC))
+        corr = mdot * sqrt(Tt / 518.67) / (Pt / 14.696) if mdot and Pt else None
         table.append({"station": sid, "name": name, "Tt_R": Tt, "Pt_psia": Pt,
-                      "mass_flow_lbm_per_sec": mdot, "mach": mach, "area_ft2": area})
+                      "mass_flow_lbm_per_sec": mdot, "corrected_flow_lbm_per_sec": corr,
+                      "mach": mach, "area_ft2": area})
     return table
 
 
@@ -341,11 +357,11 @@ def flowpath(out, cond: dict, airflow: float, assumptions: dict, afterburner_on:
     D_hpc_in = tip_d(A25, s["hpc_hub_tip_inlet"])
     A3 = st["3"]["area_ft2"]
     D_hpc_out = tip_d(A3, s["hpc_hub_tip_exit"])
-    A41 = st["4.1"]["area_ft2"]
-    A5 = st["5"]["area_ft2"]
+    A41 = st["41"]["area_ft2"]
+    A5 = st["6"]["area_ft2"]  # sized at the mixer core inlet Mach number, M6
     D_turb = tip_d(A5, s["turbine_hub_tip"])
-    A16 = st["13"]["area_ft2"]
-    A6A = st["6A"]["area_ft2"]
+    A16 = st["16"]["area_ft2"]
+    A6A = st["64"]["area_ft2"]
     D_mix = sqrt(4 * A6A / pi)
     A9 = st["9"]["area_ft2"]
     D9 = sqrt(4 * A9 / pi)
@@ -368,7 +384,7 @@ def flowpath(out, cond: dict, airflow: float, assumptions: dict, afterburner_on:
     cp_c, cp_t = assumptions["cp_c"], assumptions["cp_t"]
     dh_hpc = cp_c * (st["3"]["Tt_R"] - st["13"]["Tt_R"]) * _BTU * _GC
     n_hpc = max(1, ceil(dh_hpc / (s["hpc_stage_loading"] * s["hpc_tip_speed_ft_per_sec"] ** 2)))
-    dh_t = cp_t * (st["4.1"]["Tt_R"] - st["5"]["Tt_R"]) * _BTU * _GC
+    dh_t = cp_t * (st["41"]["Tt_R"] - st["5"]["Tt_R"]) * _BTU * _GC
     n_turb = max(1, ceil(dh_t / (s["turbine_stage_loading"] * s["turbine_mean_speed_ft_per_sec"] ** 2)))
 
     # Lengths from blade height / aspect ratio (chord) per stage.
@@ -528,7 +544,7 @@ def evaluate_point(gp: dict, Tt4: float, Tt7: float, pi_c: float, pi_f: float,
     target_F = req_F * (1 + m_thrust / 100) if req_F else None
     if ps["throttle_to_thrust"] and req_F and airflow:
         if ab:
-            lo = out.stations["6A"][0] * cond["T0_R"] + 5.0  # afterburner just lit
+            lo = out.stations["64"][0] * cond["T0_R"] + 5.0  # afterburner just lit
             x, status = _solve_throttle(lambda t7: run(Tt4, t7).F_over_m0 * airflow, lo, Tt7, target_F)
             if x is not None:
                 out, setting = run(Tt4, x), {"Tt4_R": Tt4, "Tt7_R": x}
@@ -817,6 +833,7 @@ def evaluate_design(design: dict, required_thrust_lbf: float | None = None,
                         "propulsive_efficiency": out.eta_P, "overall_efficiency": out.eta_O,
                         "net_thrust_lbf": out.F_over_m0 * airflow,
                         "turbine_rotor_inlet_temperature_R": out.Tt4_1,
+                        "exhaust_gas_temperature_R": out.stations["5"][0] * cond["T0_R"],
                         "jet_velocity_ft_per_sec": out.V9_over_a0 * out.a0,
                         "nozzle_exit_mach": out.M9},
         "engine_size": {"corrected_airflow_lbm_per_sec": corrected, "sized_by": sizing_point,

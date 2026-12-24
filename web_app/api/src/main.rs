@@ -64,7 +64,7 @@ fn builtin_specs(checkpoint: bool) -> Vec<ToolSpecification> {
         "app__update_requirements",
         "Change the user's requirements when the user asks for it in chat (e.g. 'raise SL hot thrust to 52,000 lbf', 'add a point at M1.6, 50,000 ft'). Send only the fields that change; guarantee_points, if sent, replaces the whole table, so send every row. The form in the UI updates to match. Never call this on your own initiative.",
         json!({"type":"object","properties":{
-            "changes":{"type":"object","description":"Fields to change: M0, altitude_ft, required_thrust_lbf, engine_type, objective, max_airflow_lbm_per_sec, max_fan_diameter_ft, Tt4_max_R, Tt7_max_R, assumptions (object), limits (object: Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max), design_margins (object: thrust_pct, sfc_pct), guarantee_points (array of rows with point_id, power_setting, altitude_ft, mach, min_net_thrust_lbf, max_sfc, airflow_lbm_per_sec)"},
+            "changes":{"type":"object","description":"Fields to change: M0, altitude_ft, required_thrust_lbf, engine_type, objective, max_airflow_lbm_per_sec, max_fan_diameter_ft, Tt4_max_R, Tt7_max_R, assumptions (object), limits (object: Tt3_max_R, Pt3_max_psia, f_overall_max, nozzle_area_ratio_max, EGT_max_R), design_margins (object: thrust_pct, sfc_pct), guarantee_points (array of rows with point_id, power_setting, altitude_ft, mach, min_net_thrust_lbf, max_sfc, airflow_lbm_per_sec)"},
             "reason":{"type":"string","description":"One sentence quoting what the user asked"}},
             "required":["changes","reason"]}),
     )];

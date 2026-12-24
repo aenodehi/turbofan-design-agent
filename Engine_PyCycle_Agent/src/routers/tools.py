@@ -53,9 +53,10 @@ def register_tools(mcp):
         the required thrust; with the afterburner lit the core runs as when dry.
 
         Returns, per point: thrust, TSFC, margins, meets_thrust/meets_sfc, the
-        operating point (bypass ratio, pressure ratios, Tt3, Tt4, fan corrected
-        speed, nozzle throat vs design), the control used and realism
-        violations; plus meets_all_requirements. A point with "error" has no
+        operating point (bypass ratio, pressure ratios, Tt3, Tt4, exhaust gas
+        temperature EGT, spool speeds as % of design, nozzle throat vs design),
+        the control used and realism violations; plus the design-point station
+        table, nozzle throat area and meets_all_requirements. A point with "error" has no
         operating point (report it as unresolved, not as impossible physics).
         """
         try:
