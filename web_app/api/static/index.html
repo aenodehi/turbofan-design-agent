@@ -189,6 +189,23 @@ let VALID=null;
 const ST={published:["P","manufacturer data"],secondary:["S","reference work quoting the manufacturer"],range:["R","published as a range"],estimate:["E","not published"]};
 const stTag=(s,note)=>s&&ST[s]?`<span class="pill ${s=="published"?"p-ok":s=="estimate"?"p-bad":""}" style="font-size:10px;padding:0 5px" title="${esc(ST[s][1]+(note?": "+note:""))}">${ST[s][0]}</span>`:"";
 const errCell=e=>{if(e==null)return'<td class="mut">—</td>';const a=Math.abs(e);const c=a<=5?"v-ok":a<=10?"v-warn":"v-bad";return`<td class="${c}">${sgn(e)}</td>`};
+/* F107: the one engine with public component data and flight data. */
+function f107HTML(f){
+  const src=`<a href="${esc(f.source.url)}" target="_blank" rel="noopener">${esc(f.source.title)}</a>`;
+  const cell=(v,g)=>`${num(v[0],2)} / ${num(v[1],0)}${g.includes("Tt")?"*":""} / ${num(v[2],0)}${g.includes("Pt")?"*":""}`;
+  let h=`<div class="card"><h2>${esc(f.engine)}: known component data and flight points</h2>
+<p class="small" style="margin:0 0 6px">Here the models get this engine's own component efficiencies and losses instead of our defaults, so what remains is error of the models themselves.</p>
+<p class="mut small" style="margin:0 0 6px">Source: ${src}. The reference cycle is a model that its authors matched to engine data, not a measurement at every station.</p>
+<table><thead><tr><th>Design point (sea level, static)</th><th>Reference</th><th>Basic</th><th>Error</th><th>pyCycle</th><th>Error</th></tr></thead><tbody>`;
+  for(const r of f.performance)h+=`<tr><td>${esc(r.quantity)} <span class="mut small">${esc(r.unit)}</span></td><td>${num(r.reference,r.digits)}</td><td>${num(r.basic,r.digits)}</td>${errCell(r.basic_err_pct)}<td>${num(r.pycycle,r.digits)}</td>${errCell(r.pycycle_err_pct)}</tr>`;
+  h+=`</tbody></table><h3 style="margin:12px 0 4px;font-size:14px">Flight and throttle points: pyCycle off-design</h3><p class="mut small" style="margin:0 0 6px">Published values are for the average new engine, read off a chart (about 1% accuracy). The model is throttled to the published thrust; † marks points where it reached its maximum turbine temperature first.</p>
+<table><thead><tr><th>Condition</th><th>Published thrust, kN</th><th>pyCycle thrust, kN</th><th>Published SFC, g/(kN·s)</th><th>pyCycle SFC</th><th>SFC error</th></tr></thead><tbody>`;
+  for(const q of f.flight)h+=q.error?`<tr><td>${esc(q.condition)}</td><td>${num(q.thrust_kN,2)}</td><td>—</td><td>${num(q.sfc,1)}</td><td colspan="2" class="mut">not solved</td></tr>`
+    :`<tr><td>${esc(q.condition)}</td><td>${num(q.thrust_kN,2)}</td><td>${num(q.pyc_thrust_kN,2)}${q.at_full_power?" †":""}</td><td>${num(q.sfc,1)}</td><td>${num(q.pyc_sfc,1)}</td>${errCell(q.sfc_err_pct)}</tr>`;
+  h+=`</tbody></table><details style="margin-top:8px"><summary class="small">Station by station</summary><p class="mut small" style="margin:4px 0">Flow kg/s / total temperature K / total pressure kPa. * is an input to our models, not a result. Stations 25 and 45 are left out because the real engine has a booster on the low-pressure spool and our models do not.</p><table><thead><tr><th>Station</th><th>Reference</th><th>Basic</th><th>pyCycle</th></tr></thead><tbody>`;
+  for(const x of f.stations)h+=`<tr><td>${esc(x.station)} ${esc(x.name)}</td><td>${cell(x.reference,[])}</td><td>${cell(x.basic,x.given)}</td><td>${cell(x.pycycle,x.given)}</td></tr>`;
+  return h+`</tbody></table></details>
+<p class="small" style="margin:8px 0 0"><b>What this means.</b> With known component data, thrust and exhaust temperature agree closely, and pyCycle follows the change of SFC with speed, altitude and throttle. Its SFC stays 5–10% low. Two causes are visible here: the model puts less air through the core than the real engine, and it burns less fuel per unit of core air.</p></div>`}
 async function loadValidation(){
   if(VALID)return;
   try{const r=await fetch("model_validation.json",{cache:"no-cache"});if(!r.ok)throw new Error(r.status);VALID=await r.json()}
@@ -205,7 +222,8 @@ async function loadValidation(){
     const src=(e.sources||[]).map(x=>typeof x=="string"?esc(x):`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join("<br>");
     h+=`<tr><td>${esc(e.engine)}</td><td>${num(e.inputs.opr,1)}${tg("opr")}</td><td>${num(e.inputs.bpr,2)}${tg("bpr")}</td><td>${num(e.inputs.airflow_lbm_per_sec,0)}${tg("airflow")}</td><td>${num(e.inputs.Tt4_R,0)}${tg("Tt4_R")}</td><td>${num(f.basic,2)} / ${num(f.pycycle,2)} / ${f.published?num(f.published,2):"—"}</td><td class="small">${src}</td></tr>`}
   h+=`</tbody></table></details>
-<p class="small" style="margin:8px 0 0"><b>What this means.</b> The basic model uses constant gas properties, which overstates fuel flow; pyCycle uses real gas properties and removes that error. pyCycle uses the duct losses and nozzle coefficient from NASA's own pyCycle example. The remaining error (thrust 4–12% high, SFC low) comes from engine-specific technology levels and uncertain published inputs, especially turbine inlet temperature: 100 R lower cuts dry thrust by about 4%. Both models are conceptual-design fidelity.</p></div>`;
+<p class="small" style="margin:8px 0 0"><b>What this means.</b> The basic model uses constant gas properties, which overstates fuel flow; pyCycle uses real gas properties and removes that error. pyCycle uses the duct losses and nozzle coefficient from NASA's own pyCycle example. The remaining error (thrust high, SFC low in pyCycle) comes mostly from engine-specific technology levels and uncertain published inputs, and partly from the model itself (see the F107 below). Among the inputs, what matters most is turbine inlet temperature: 100 R lower cuts dry thrust by about 4%. Both models are conceptual-design fidelity.</p></div>`;
+  if(d.f107)h+=f107HTML(d.f107);
   h+=`<div class="card"><h2>Basic model vs pyCycle on the same design points</h2><p class="mut small" style="margin:0 0 6px">${esc(d.case_conditions)} Differences are pyCycle relative to basic (a difference between models, not an error against data).</p><table><thead><tr><th>Case</th><th>Specific thrust basic / pyCycle</th><th>Δ</th><th>TSFC basic / pyCycle</th><th>Δ</th><th>BPR basic / pyCycle</th><th>Δ</th></tr></thead><tbody>`;
   for(const c of d.cases){const m=c.basic,p=c.pycycle;
     if(!p){h+=`<tr><td>${esc(c.case)}</td><td colspan="6" class="mut">pyCycle did not solve this case</td></tr>`;continue}

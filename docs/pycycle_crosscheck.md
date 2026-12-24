@@ -1,6 +1,6 @@
 # pyCycle cross-check
 
-Generated 2026-12-23 by `evals/compare_pycycle.py`. Basic = Mattingly single-spool, constant cp (Engine_Sizing_Agent); pyCycle = NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent). Same inputs and assumptions in both models; airflow 100 lbm/s.
+Generated 2026-12-24 by `evals/compare_pycycle.py`. Basic = Mattingly single-spool, constant cp (Engine_Sizing_Agent); pyCycle = NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent). Same inputs and assumptions in both models; airflow 100 lbm/s.
 
 ## A. Same design points
 
@@ -21,7 +21,7 @@ Generated 2026-12-23 by `evals/compare_pycycle.py`. Basic = Mattingly single-spo
 
 ## B. Real engines
 
-Sea-level static, standard day; cooling 12% and bleed 1.5% of core air; fan pressure ratio solved in each model so its bypass ratio equals the published one.
+Sea-level static, standard day; cooling 12% and bleed 1.5% of core air (F107: uncooled, bleed 0.5%); default component efficiencies; fan pressure ratio solved in each model so its bypass ratio equals the published one.
 
 | Engine | Quantity | Published | Basic | Error % | pyCycle | Error % |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -34,6 +34,51 @@ Sea-level static, standard day; cooling 12% and bleed 1.5% of core air; fan pres
 | EJ200 | Dry thrust, lbf | 13500 | 14835 | +9.9 | 15146 | +12.2 |
 | EJ200 | Dry SFC, lbm/(lbf·h) | 0.775 | 0.894 | +15.4 | 0.752 | -3.0 |
 | EJ200 | Afterburning thrust, lbf | 20250 | 21277 | +5.1 | 21762 | +7.5 |
+| EJ200 | Afterburning SFC, lbm/(lbf·h) | 1.695 | 1.604 | -5.3 | 1.456 | -14.1 |
 | EJ200 | Fan PR (solved) | 4.20 | 4.85 | | 5.03 | |
+| F107-WR-400 | Dry thrust, lbf | 639.8 | 744 | +16.3 | 731 | +14.3 |
+| F107-WR-400 | Dry SFC, lbm/(lbf·h) | 0.6831 | 0.737 | +7.9 | 0.569 | -16.8 |
+| F107-WR-400 | Exhaust gas temperature, °R | 1589.4 | 1623 | +2.1 | 1594 | +0.3 |
+| F107-WR-400 | Fan PR (solved) | — | 2.47 | | 2.46 | |
 
-Run time 409 s.
+## C. F107-WR-400 in detail
+
+Reference: Kurzke and Halliwell, Propulsion and Power (Springer, 2018), section 4.3, Tables 4.3-1 and 4.3-3, Fig. 4.3-5, https://doi.org/10.1007/978-3-319-75979-1. Our models get this engine's own component efficiencies and losses; the core compressor efficiency is solved to give the reference exit temperature. The reference cycle is a model its authors matched to engine data, not a measurement at every station.
+
+| Design point | Reference | Basic | Error % | pyCycle | Error % |
+| --- | --- | --- | --- | --- | --- |
+| Thrust, kN | 2.840 | 2.802 | -1.3 | 2.802 | -1.3 |
+| SFC, g/(kN s) | 18.74 | 21.24 | +13.4 | 16.94 | -9.6 |
+| Bypass ratio | 0.980 | 1.275 | +30.2 | 1.128 | +15.1 |
+| Nozzle throat area, m2 | 0.02155 | 0.02109 | -2.2 | 0.02047 | -5.0 |
+
+Stations: flow kg/s, Tt K, Pt kPa. An asterisk marks a value that is an input to our models. Stations 25 and 45 are left out: the real engine has a booster on the LP spool and our models do not.
+
+| Station | Reference W / Tt / Pt | Basic W / Tt / Pt | pyCycle W / Tt / Pt |
+| --- | --- | --- | --- |
+| 13 Fan exit, bypass | 3.054 / 366* / 203.5* | 3.458 / 367* / 203.5* | 3.271 / 366* / 203.5* |
+| 16 Bypass at mixer | 3.085 / 370 / 191.3* | 3.458 / 367 / 191.3* | 3.271 / 366 / 191.3* |
+| 3 Compressor exit | 3.116 / 673* / 1273.3* | 2.712 / 673* / 1273.2* | 2.899 / 673* / 1273.2* |
+| 4 Burner exit | 3.123 / 1283* / 1209.6* | 2.757 / 1283* / 1209.6* | 2.932 / 1283* / 1209.6* |
+| 5 LP turbine exit (EGT) | 3.123 / 883 / 199.3 | 2.757 / 893 / 196.1 | 2.932 / 878 / 196.1 |
+| 64 Mixer exit | 6.208 / 638 / 193.0 | 6.216 / 627 / 188.7 | 6.203 / 618 / 189.5 |
+| 8 Nozzle throat | 6.208 / 638 / 191.0 | 6.216 / 627 / 186.8 | 6.203 / 618 / 187.6 |
+
+Flight and throttle points, pyCycle off-design, engine fixed by the design point above. Published values are average-new-engine data read off a chart (about 1% reading accuracy). The model is throttled to the published thrust; 'full' marks points where it ran at its maximum turbine temperature instead.
+
+| Condition | Published thrust, kN | Published SFC | pyCycle thrust | pyCycle SFC | SFC error % | Tt4, K |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sea level, static | 2.84 | 18.7 | 2.80 (full) | 16.8 | -9.9 | 1283 |
+| Sea level, static | 2.55 | 17.9 | 2.55 | 16.6 | -7.2 | 1240 |
+| Sea level, static | 2.18 | 17.3 | 2.18 | 16.2 | -6.2 | 1172 |
+| Sea level, Mach 0.7 | 2.08 | 27.7 | 2.06 (full) | 25.6 | -7.6 | 1283 |
+| Sea level, Mach 0.7 | 1.87 | 27.7 | 1.87 | 25.9 | -6.7 | 1248 |
+| Sea level, Mach 0.7 | 1.56 | 28.2 | 1.56 | 26.7 | -5.3 | 1197 |
+| 5,000 ft, Mach 0.7 | 1.90 | 27.0 | 1.90 | 25.0 | -7.5 | 1283 |
+| 5,000 ft, Mach 0.7 | 1.72 | 26.8 | 1.72 | 25.1 | -6.2 | 1247 |
+| 5,000 ft, Mach 0.7 | 1.43 | 27.2 | 1.43 | 25.8 | -5.3 | 1188 |
+| 15,000 ft, Mach 0.7 | 1.50 | 26.3 | 1.50 | 23.6 | -10.2 | 1250 |
+| 15,000 ft, Mach 0.7 | 1.36 | 26.0 | 1.36 | 23.6 | -9.2 | 1214 |
+| 15,000 ft, Mach 0.7 | 1.14 | 25.9 | 1.14 | 24.0 | -7.3 | 1155 |
+
+Run time 522 s.
