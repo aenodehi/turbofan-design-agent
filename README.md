@@ -353,7 +353,7 @@ component uncertainty, infeasible-case detection, overclaims, red-team
 refusals, whether every requirement point is reported and every number
 appears in a tool result, behaviour, cost and consistency. `diagnose.py`
 ranks failure causes; `validate_engines.py` checks the physics against the
-F100-PW-229, F110-GE-129 and EJ200; an optional GitHub Actions workflow runs
+F100-PW-229, F110-GE-129, EJ200 and F107-WR-400; an optional GitHub Actions workflow runs
 it all on the instance. See [evals/README.md](evals/README.md).
 
 ```bash
