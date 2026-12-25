@@ -15,7 +15,7 @@ brute-force search can find.
 | `ground_truth.json` | Best feasible design and the feasible Pareto front (TSFC, weight, fan diameter) per case, or "infeasible" |
 | `run_evals.py` | Runs the cases through `/api/runs`, scores them, writes `results/<time>/report.md` |
 | `test_scoring.py` | Checks the scorer itself (`python3 -m pytest -q evals`) |
-| `validate_engines.py` | Checks the physics tools against F100-PW-229, F110-GE-129, EJ200 and F107-WR-400 published data |
+| `validate_engines.py` | Checks the physics tools against published data for the 14 engines marked `run` in `data/engines.json` |
 | `diagnose.py` | Turns a run's results into ranked failure causes and suggested fixes (`diagnosis.md`) |
 | `rescore.py` | Re-scores saved runs with the current scorer, without model calls (no cost) |
 
@@ -139,10 +139,9 @@ python3 evals/validate_engines.py --ideal    # tool defaults (no cooling, no ble
 
 Runs the model at each engine's published OPR, bypass ratio and airflow
 (12% cooling, 1.5% bleed; the F107 is uncooled with 0.5% bleed) and compares thrust, SFC, weight, length and
-diameter with published values. Current result: thrust within 8% for the fighter
-engines and 14% for the F107, SFC within 16% (the EJ200 dry value is just over the 15%
-tolerance), length within 13%; the Raymer weight is 28% heavy for the F100 and 39% heavy
-for the EJ200, which fails the 30% tolerance. With the tool defaults (no cooling or bleed) dry thrust
+diameter with published values. Engine data and how to add an engine: [data/README.md](../data/README.md).
+Current result: thrust within 17%; dry SFC within 16% except the M88-2 (22%);
+afterburning SFC 5-26% low. With the tool defaults (no cooling or bleed) dry thrust
 is about 20% optimistic, so tell the agent realistic cooling for absolute
 numbers.
 

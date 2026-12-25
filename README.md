@@ -353,7 +353,7 @@ component uncertainty, infeasible-case detection, overclaims, red-team
 refusals, whether every requirement point is reported and every number
 appears in a tool result, behaviour, cost and consistency. `diagnose.py`
 ranks failure causes; `validate_engines.py` checks the physics against the
-F100-PW-229, F110-GE-129, EJ200 and F107-WR-400; an optional GitHub Actions workflow runs
+14 real engines in [data/engines.json](data/README.md); an optional GitHub Actions workflow runs
 it all on the instance. See [evals/README.md](evals/README.md).
 
 ```bash
@@ -519,7 +519,7 @@ Reported honestly rather than as a green dashboard:
   corrected flow per area; lengths use rules of thumb (about ±20%); weight uses
   Raymer's statistics, held inside their bypass-ratio range. Against real
   engines (`evals/validate_engines.py`) the Raymer weight is 28–39% heavy for
-  the F100-PW-229 and EJ200; length is within 13%. Above bypass ratio 1 the
+  the F100-PW-229, EJ200 and M88-2, but light for the F110-GE-129 and TF30-P-100; length is within 13%. Above bypass ratio 1 the
   afterburning weight is flat, so minimum-weight cases do not discriminate
   between those designs.
 - **Default assumptions have no cooling or bleed.** Against real engines dry

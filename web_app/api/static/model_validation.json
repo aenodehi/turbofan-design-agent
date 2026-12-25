@@ -1,7 +1,7 @@
 {
- "generated": "2026-12-24",
+ "generated": "2026-12-25",
  "script": "evals/compare_pycycle.py",
- "run_seconds": 522,
+ "run_seconds": 766,
  "models": {
   "basic": "Mattingly single-spool, constant cp (Engine_Sizing_Agent)",
   "pycycle": "NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent)"
@@ -9,7 +9,7 @@
  "status_legend": {
   "published": "manufacturer data",
   "secondary": "reference work quoting the manufacturer",
-  "range": "published as a range",
+  "range": "published as a range, or two sources that disagree; midpoint used",
   "estimate": "not published"
  },
  "engine_conditions": "Sea-level static, standard day; cooling 12% and bleed 1.5% of core air (F107: uncooled, bleed 0.5%); default component efficiencies; fan pressure ratio solved in each model so its bypass ratio equals the published one.",
@@ -17,6 +17,10 @@
  "engines": [
   {
    "engine": "F100-PW-229",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F-15E, F-16C/D",
+   "model_note": "",
+   "pycycle_error": null,
    "rows": [
     {
      "quantity": "Dry thrust",
@@ -97,6 +101,10 @@
   },
   {
    "engine": "F110-GE-129",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F-15, F-16C/D",
+   "model_note": "",
+   "pycycle_error": null,
    "rows": [
     {
      "quantity": "Afterburning thrust",
@@ -106,7 +114,7 @@
      "note": "thrust class",
      "basic": 30757.0,
      "basic_err_pct": 6.1,
-     "pycycle": 31574.0,
+     "pycycle": 31573.0,
      "pycycle_err_pct": 8.9
     }
    ],
@@ -155,6 +163,10 @@
   },
   {
    "engine": "EJ200",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "Eurofighter Typhoon",
+   "model_note": "",
+   "pycycle_error": null,
    "rows": [
     {
      "quantity": "Dry thrust",
@@ -251,6 +263,10 @@
   },
   {
    "engine": "F107-WR-400",
+   "type": "Mixed-flow turbofan, dry",
+   "used_on": "Cruise missile",
+   "model_note": "",
+   "pycycle_error": null,
    "rows": [
     {
      "quantity": "Dry thrust",
@@ -323,6 +339,1019 @@
      "url": "https://doi.org/10.1007/978-3-319-75979-1"
     }
    ]
+  },
+  {
+   "engine": "F404-GE-400",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F/A-18A-D",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 10600.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 11616.0,
+     "basic_err_pct": 9.6,
+     "pycycle": 11793.0,
+     "pycycle_err_pct": 11.3
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.815,
+     "status": "range",
+     "note": "0.78 here, 0.85 in the Roux handbook; midpoint used",
+     "basic": 0.881,
+     "basic_err_pct": 8.1,
+     "pycycle": 0.72,
+     "pycycle_err_pct": -11.7
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 16000.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 17202.0,
+     "basic_err_pct": 7.5,
+     "pycycle": 17591.0,
+     "pycycle_err_pct": 9.9
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 1.84,
+     "status": "secondary",
+     "note": "",
+     "basic": 1.659,
+     "basic_err_pct": -9.8,
+     "pycycle": 1.507,
+     "pycycle_err_pct": -18.1
+    }
+   ],
+   "inputs": {
+    "opr": 25.0,
+    "bpr": 0.34,
+    "airflow_lbm_per_sec": 142.0,
+    "Tt4_R": 2993.7,
+    "Tt4_note": "secondary: turbine inlet 1,390 C; may be rotor inlet, not burner exit"
+   },
+   "input_status": {
+    "opr": {
+     "status": "secondary",
+     "note": "the Roux handbook gives 26"
+    },
+    "bpr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine inlet 1,390 C; may be rotor inlet, not burner exit"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 4.36,
+    "pycycle": 4.51,
+    "published": 4.1
+   },
+   "sources": [
+    {
+     "key": "dtic_f404",
+     "title": "The General Electric F404, Engine of the RAAF's New Fighter (1985), DTIC ADA164562, Figure 3",
+     "url": "https://apps.dtic.mil/sti/tr/pdf/ADA164562.pdf"
+    },
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    }
+   ]
+  },
+  {
+   "engine": "F414-GE-400",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F/A-18E/F",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 13000.0,
+     "status": "secondary",
+     "note": "the Roux handbook gives 12,500",
+     "basic": 15179.0,
+     "basic_err_pct": 16.8,
+     "pycycle": 15517.0,
+     "pycycle_err_pct": 19.4
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 22000.0,
+     "status": "published",
+     "note": "thrust class",
+     "basic": 21631.0,
+     "basic_err_pct": -1.7,
+     "pycycle": 22146.0,
+     "pycycle_err_pct": 0.7
+    }
+   ],
+   "inputs": {
+    "opr": 30.0,
+    "bpr": 0.325,
+    "airflow_lbm_per_sec": 170.0,
+    "Tt4_R": 3240.0,
+    "Tt4_note": "estimate: not published; EJ200 value assumed (same generation)"
+   },
+   "input_status": {
+    "opr": {
+     "status": "published",
+     "note": ""
+    },
+    "bpr": {
+     "status": "range",
+     "note": "0.25 here, 0.40 in the Roux handbook; midpoint used"
+    },
+    "airflow": {
+     "status": "published",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "estimate",
+     "note": "not published; EJ200 value assumed (same generation)"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 5.15,
+    "pycycle": 5.37,
+    "published": null
+   },
+   "sources": [
+    {
+     "key": "ge_f414",
+     "title": "GE Aerospace, F414 datasheet (sea level, standard day)",
+     "url": "https://www.geaerospace.com/sites/default/files/2022-01/F414-Datasheet.pdf"
+    },
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    },
+    {
+     "key": "wiki_f414",
+     "title": "Wikipedia, General Electric F414",
+     "url": "https://en.wikipedia.org/wiki/General_Electric_F414"
+    }
+   ]
+  },
+  {
+   "engine": "RM12",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "JAS 39 Gripen",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 12140.0,
+     "status": "secondary",
+     "note": "54 kN",
+     "basic": 12527.0,
+     "basic_err_pct": 3.2,
+     "pycycle": 12726.0,
+     "pycycle_err_pct": 4.8
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.844,
+     "status": "secondary",
+     "note": "the Roux handbook gives 0.82",
+     "basic": 0.88,
+     "basic_err_pct": 4.3,
+     "pycycle": 0.717,
+     "pycycle_err_pct": -15.1
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 18100.0,
+     "status": "published",
+     "note": "",
+     "basic": 18542.0,
+     "basic_err_pct": 2.4,
+     "pycycle": 18973.0,
+     "pycycle_err_pct": 4.8
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 1.79,
+     "status": "secondary",
+     "note": "",
+     "basic": 1.648,
+     "basic_err_pct": -8.0,
+     "pycycle": 1.496,
+     "pycycle_err_pct": -16.4
+    }
+   ],
+   "inputs": {
+    "opr": 27.0,
+    "bpr": 0.31,
+    "airflow_lbm_per_sec": 152.0,
+    "Tt4_R": 2993.7,
+    "Tt4_note": "estimate: not published; F404 value used, the RM12 runs slightly hotter"
+   },
+   "input_status": {
+    "opr": {
+     "status": "published",
+     "note": ""
+    },
+    "bpr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "airflow": {
+     "status": "published",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "estimate",
+     "note": "not published; F404 value used, the RM12 runs slightly hotter"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 4.46,
+    "pycycle": 4.62,
+    "published": null
+   },
+   "sources": [
+    {
+     "key": "ge_f404",
+     "title": "GE Aerospace, F404 family datasheet (sea level, standard day)",
+     "url": "https://www.geaerospace.com/sites/default/files/datasheet-F404-Family.pdf"
+    },
+    {
+     "key": "ge_rm12",
+     "title": "GE Aerospace, RM12 datasheet (sea level, standard day)",
+     "url": "https://www.geaerospace.com/sites/default/files/datasheet-RM12.pdf"
+    },
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    },
+    {
+     "key": "wiki_rm12",
+     "title": "Wikipedia, Volvo RM12",
+     "url": "https://en.wikipedia.org/wiki/Volvo_RM12"
+    }
+   ]
+  },
+  {
+   "engine": "M88-2",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "Rafale",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 11240.0,
+     "status": "published",
+     "note": "",
+     "basic": 13407.0,
+     "basic_err_pct": 19.3,
+     "pycycle": 13722.0,
+     "pycycle_err_pct": 22.1
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.78,
+     "status": "published",
+     "note": "",
+     "basic": 0.949,
+     "basic_err_pct": 21.7,
+     "pycycle": 0.807,
+     "pycycle_err_pct": 3.4
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 16860.0,
+     "status": "published",
+     "note": "",
+     "basic": 18364.0,
+     "basic_err_pct": 8.9,
+     "pycycle": 18764.0,
+     "pycycle_err_pct": 11.3
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 1.66,
+     "status": "published",
+     "note": "",
+     "basic": 1.562,
+     "basic_err_pct": -5.9,
+     "pycycle": 1.419,
+     "pycycle_err_pct": -14.5
+    }
+   ],
+   "inputs": {
+    "opr": 24.5,
+    "bpr": 0.3,
+    "airflow_lbm_per_sec": 143.3,
+    "Tt4_R": 3330.0,
+    "Tt4_note": "published: turbine entry 1,850 K; may be rotor inlet, not burner exit"
+   },
+   "input_status": {
+    "opr": {
+     "status": "published",
+     "note": ""
+    },
+    "bpr": {
+     "status": "published",
+     "note": ""
+    },
+    "airflow": {
+     "status": "published",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "published",
+     "note": "turbine entry 1,850 K; may be rotor inlet, not burner exit"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 5.29,
+    "pycycle": 5.48,
+    "published": null
+   },
+   "sources": [
+    {
+     "key": "snecma_m88",
+     "title": "Snecma, M88 datasheet (GlobalSpec copy)",
+     "url": "https://datasheets.globalspec.com/ds/safran-group/m88/d6872cd1-50cc-4c9d-b65e-a91e0b0f7ec9"
+    }
+   ]
+  },
+  {
+   "engine": "F100-PW-100",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F-15A/B",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 14670.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 14850.0,
+     "basic_err_pct": 1.2,
+     "pycycle": 14979.0,
+     "pycycle_err_pct": 2.1
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.72,
+     "status": "secondary",
+     "note": "",
+     "basic": 0.761,
+     "basic_err_pct": 5.7,
+     "pycycle": 0.607,
+     "pycycle_err_pct": -15.7
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 23830.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 24579.0,
+     "basic_err_pct": 3.1,
+     "pycycle": 25178.0,
+     "pycycle_err_pct": 5.7
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 2.5,
+     "status": "secondary",
+     "note": "",
+     "basic": 1.853,
+     "basic_err_pct": -25.9,
+     "pycycle": 1.68,
+     "pycycle_err_pct": -32.8
+    }
+   ],
+   "inputs": {
+    "opr": 24.8,
+    "bpr": 0.71,
+    "airflow_lbm_per_sec": 225.1,
+    "Tt4_R": 2795.4,
+    "Tt4_note": "secondary: turbine entry 1,553 K"
+   },
+   "input_status": {
+    "opr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "bpr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine entry 1,553 K"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 3.27,
+    "pycycle": 3.36,
+    "published": null
+   },
+   "sources": [
+    {
+     "key": "dtic_f100",
+     "title": "DTIC ADA073100, Table 4, F100-PW-100 characteristics",
+     "url": "https://apps.dtic.mil/sti/pdfs/ADA073100.pdf"
+    },
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    }
+   ]
+  },
+  {
+   "engine": "TF30-P-100",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F-111F",
+   "model_note": "Has low-pressure compressor stages behind the fan, which our models do not.",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 15300.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 14924.0,
+     "basic_err_pct": -2.5,
+     "pycycle": 14947.0,
+     "pycycle_err_pct": -2.3
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.67,
+     "status": "secondary",
+     "note": "",
+     "basic": 0.737,
+     "basic_err_pct": 10.0,
+     "pycycle": 0.565,
+     "pycycle_err_pct": -15.7
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 25100.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 25963.0,
+     "basic_err_pct": 3.4,
+     "pycycle": 26576.0,
+     "pycycle_err_pct": 5.9
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 2.5,
+     "status": "secondary",
+     "note": "",
+     "basic": 2.028,
+     "basic_err_pct": -18.9,
+     "pycycle": 1.841,
+     "pycycle_err_pct": -26.3
+    }
+   ],
+   "inputs": {
+    "opr": 21.8,
+    "bpr": 0.73,
+    "airflow_lbm_per_sec": 259.9,
+    "Tt4_R": 2514.6,
+    "Tt4_note": "secondary: turbine entry 1,397 K"
+   },
+   "input_status": {
+    "opr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "bpr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine entry 1,397 K"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 2.7,
+    "pycycle": 2.76,
+    "published": 2.43
+   },
+   "sources": [
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    }
+   ]
+  },
+  {
+   "engine": "RD-33",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "MiG-29",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 11230.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 12971.0,
+     "basic_err_pct": 15.5,
+     "pycycle": 13157.0,
+     "pycycle_err_pct": 17.2
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.77,
+     "status": "secondary",
+     "note": "",
+     "basic": 0.857,
+     "basic_err_pct": 11.4,
+     "pycycle": 0.709,
+     "pycycle_err_pct": -7.9
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 18285.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 19580.0,
+     "basic_err_pct": 7.1,
+     "pycycle": 20007.0,
+     "pycycle_err_pct": 9.4
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 1.975,
+     "status": "range",
+     "note": "1.85 here, 2.10 in the Roux handbook; midpoint used",
+     "basic": 1.712,
+     "basic_err_pct": -13.3,
+     "pycycle": 1.556,
+     "pycycle_err_pct": -21.2
+    }
+   ],
+   "inputs": {
+    "opr": 21.0,
+    "bpr": 0.52,
+    "airflow_lbm_per_sec": 166.5,
+    "Tt4_R": 3024.0,
+    "Tt4_note": "secondary: turbine inlet 1,680 K; same in the Roux handbook"
+   },
+   "input_status": {
+    "opr": {
+     "status": "secondary",
+     "note": "the Roux handbook gives 21.7"
+    },
+    "bpr": {
+     "status": "range",
+     "note": "0.49 here, 0.55 in the Roux handbook; midpoint used"
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine inlet 1,680 K; same in the Roux handbook"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 3.98,
+    "pycycle": 4.1,
+    "published": null
+   },
+   "sources": [
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    },
+    {
+     "key": "wiki_rd33",
+     "title": "Wikipedia, Klimov RD-33 (cites Klimov and Jane's)",
+     "url": "https://en.wikipedia.org/wiki/Klimov_RD-33"
+    }
+   ]
+  },
+  {
+   "engine": "AL-31F",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "Su-27",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 17200.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 18721.0,
+     "basic_err_pct": 8.8,
+     "pycycle": 18979.0,
+     "pycycle_err_pct": 10.3
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.78,
+     "status": "secondary",
+     "note": "another table gives 0.66",
+     "basic": 0.831,
+     "basic_err_pct": 6.6,
+     "pycycle": 0.683,
+     "pycycle_err_pct": -12.4
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 27560.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 28831.0,
+     "basic_err_pct": 4.6,
+     "pycycle": 29487.0,
+     "pycycle_err_pct": 7.0
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 1.96,
+     "status": "secondary",
+     "note": "",
+     "basic": 1.726,
+     "basic_err_pct": -11.9,
+     "pycycle": 1.568,
+     "pycycle_err_pct": -20.0
+    }
+   ],
+   "inputs": {
+    "opr": 23.0,
+    "bpr": 0.56,
+    "airflow_lbm_per_sec": 246.9,
+    "Tt4_R": 2997.0,
+    "Tt4_note": "secondary: turbine inlet 1,665 K"
+   },
+   "input_status": {
+    "opr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "bpr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": "112 kg/s"
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine inlet 1,665 K"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 3.9,
+    "pycycle": 4.02,
+    "published": null
+   },
+   "sources": [
+    {
+     "key": "wiki_al31",
+     "title": "Wikipedia, Saturn AL-31 (specification attributed to Rosoboronexport)",
+     "url": "https://en.wikipedia.org/wiki/Saturn_AL-31"
+    }
+   ]
+  },
+  {
+   "engine": "F125-GA-100",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F-CK-1 Ching-kuo",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 6295.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 7125.0,
+     "basic_err_pct": 13.2,
+     "pycycle": 7217.0,
+     "pycycle_err_pct": 14.6
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.8,
+     "status": "secondary",
+     "note": "",
+     "basic": 0.874,
+     "basic_err_pct": 9.2,
+     "pycycle": 0.72,
+     "pycycle_err_pct": -10.0
+    },
+    {
+     "quantity": "Afterburning thrust",
+     "unit": "lbf",
+     "published": 9240.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 10720.0,
+     "basic_err_pct": 16.0,
+     "pycycle": 10944.0,
+     "pycycle_err_pct": 18.4
+    },
+    {
+     "quantity": "Afterburning SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 2.06,
+     "status": "secondary",
+     "note": "",
+     "basic": 1.735,
+     "basic_err_pct": -15.8,
+     "pycycle": 1.578,
+     "pycycle_err_pct": -23.4
+    }
+   ],
+   "inputs": {
+    "opr": 18.5,
+    "bpr": 0.49,
+    "airflow_lbm_per_sec": 92.4,
+    "Tt4_R": 2961.0,
+    "Tt4_note": "secondary: turbine entry 1,645 K"
+   },
+   "input_status": {
+    "opr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "bpr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine entry 1,645 K"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 3.84,
+    "pycycle": 3.93,
+    "published": null
+   },
+   "sources": [
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    }
+   ]
+  },
+  {
+   "engine": "F124-GA-100",
+   "type": "Mixed-flow turbofan, dry",
+   "used_on": "L-159",
+   "model_note": "",
+   "pycycle_error": null,
+   "rows": [
+    {
+     "quantity": "Dry thrust",
+     "unit": "lbf",
+     "published": 6300.0,
+     "status": "secondary",
+     "note": "",
+     "basic": 7214.0,
+     "basic_err_pct": 14.5,
+     "pycycle": 7301.0,
+     "pycycle_err_pct": 15.9
+    },
+    {
+     "quantity": "Dry SFC",
+     "unit": "lbm/(lbf\u00b7h)",
+     "published": 0.81,
+     "status": "secondary",
+     "note": "",
+     "basic": 0.872,
+     "basic_err_pct": 7.6,
+     "pycycle": 0.712,
+     "pycycle_err_pct": -12.1
+    }
+   ],
+   "inputs": {
+    "opr": 19.4,
+    "bpr": 0.445,
+    "airflow_lbm_per_sec": 93.9,
+    "Tt4_R": 2910.6,
+    "Tt4_note": "secondary: turbine inlet 1,617 K"
+   },
+   "input_status": {
+    "opr": {
+     "status": "secondary",
+     "note": ""
+    },
+    "bpr": {
+     "status": "range",
+     "note": "0.40 here, 0.47-0.49 on Wikipedia; midpoint used"
+    },
+    "airflow": {
+     "status": "secondary",
+     "note": ""
+    },
+    "Tt4_R": {
+     "status": "secondary",
+     "note": "turbine inlet 1,617 K"
+    }
+   },
+   "fan_pr_solved": {
+    "basic": 3.84,
+    "pycycle": 3.94,
+    "published": 2.5
+   },
+   "sources": [
+    {
+     "key": "roux",
+     "title": "Roux, Turbofan and Turbojet Engines: Database Handbook (2007)",
+     "url": "https://ptabdata.blob.core.windows.net/files/2017/IPR2017-00999/v20_GE-1019%20Turbofan%20and%20Turbojet%20Engines%20Database%20Handbook.pdf"
+    },
+    {
+     "key": "wiki_f124",
+     "title": "Wikipedia, Honeywell/ITEC F124 (turbine temperature from an ASME paper, 1997)",
+     "url": "https://en.wikipedia.org/wiki/Honeywell/ITEC_F124"
+    }
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "quantity": "Dry thrust",
+   "n": 11,
+   "basic": {
+    "rms": 12.0,
+    "mean": 10.3
+   },
+   "pycycle": {
+    "rms": 13.2,
+    "mean": 11.5
+   }
+  },
+  {
+   "quantity": "Dry SFC",
+   "n": 11,
+   "basic": {
+    "rms": 11.2,
+    "mean": 10.3
+   },
+   "pycycle": {
+    "rms": 11.9,
+    "mean": -10.4
+   }
+  },
+  {
+   "quantity": "Exhaust gas temperature",
+   "n": 1,
+   "basic": {
+    "rms": 2.1,
+    "mean": 2.1
+   },
+   "pycycle": {
+    "rms": 0.3,
+    "mean": 0.3
+   }
+  },
+  {
+   "quantity": "Afterburning thrust",
+   "n": 9,
+   "basic": {
+    "rms": 7.5,
+    "mean": 6.4
+   },
+   "pycycle": {
+    "rms": 9.7,
+    "mean": 8.8
+   }
+  },
+  {
+   "quantity": "Afterburning SFC",
+   "n": 8,
+   "basic": {
+    "rms": 14.8,
+    "mean": -13.3
+   },
+   "pycycle": {
+    "rms": 22.1,
+    "mean": -21.3
+   }
+  }
+ ],
+ "not_run": [
+  {
+   "engine": "F110-GE-100",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F-16C/D",
+   "reason": "Turbine temperature not found; sources disagree on dry thrust by 10%"
+  },
+  {
+   "engine": "F404-GE-402",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F/A-18C/D",
+   "reason": "Turbine temperature not found"
+  },
+  {
+   "engine": "F118-GE-100",
+   "type": "Mixed-flow turbofan, dry",
+   "used_on": "B-2",
+   "reason": "Bypass ratio and turbine temperature not found"
+  },
+  {
+   "engine": "RM8B",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "Saab 37 Viggen",
+   "reason": "Airflow and turbine temperature not found"
+  },
+  {
+   "engine": "Adour Mk 871",
+   "type": "Mixed-flow turbofan, dry",
+   "used_on": "Hawk",
+   "reason": "Turbine temperature not found"
+  },
+  {
+   "engine": "TF30-P-3",
+   "type": "Mixed-flow turbofan, afterburning",
+   "used_on": "F-111A",
+   "reason": "The turbine temperature we found (1,144 K) looks too low to trust"
+  },
+  {
+   "engine": "CFM56-3",
+   "type": "Separate-flow turbofan",
+   "used_on": "Boeing 737-300",
+   "reason": "Separate exhaust nozzles; our models mix the two streams"
+  },
+  {
+   "engine": "J57-19W",
+   "type": "Turbojet",
+   "used_on": "B-52",
+   "reason": "A turbojet has no bypass flow; our models need a fan"
   }
  ],
  "f107": {
@@ -674,6 +1703,142 @@
     "sfc_err_pct": -7.3,
     "Tt4_K": 1155,
     "at_full_power": false
+   }
+  ]
+ },
+ "f404": {
+  "engine": "F404-GE-400",
+  "note": "Net thrust from GE's engine simulation, which is based on ground and altitude-cell tests; not flight measurements. Mass flow-temperature method.",
+  "source": {
+   "title": "NASA report 19900002425, measurement effects on calculated in-flight thrust, F404-GE-400, Tables 2 and 3",
+   "url": "https://ntrs.nasa.gov/citations/19900002425"
+  },
+  "points": [
+   {
+    "altitude_ft": 10000,
+    "mach": 0.4,
+    "power": "Full dry",
+    "thrust_lbf": 7318,
+    "sfc": null,
+    "pyc_thrust_lbf": 8447,
+    "thrust_err_pct": 15.4,
+    "pyc_sfc": 0.826,
+    "sfc_err_pct": null
+   },
+   {
+    "altitude_ft": 10000,
+    "mach": 0.4,
+    "power": "Maximum afterburner",
+    "thrust_lbf": 11664,
+    "sfc": null,
+    "pyc_thrust_lbf": 13436,
+    "thrust_err_pct": 15.2,
+    "pyc_sfc": 1.609,
+    "sfc_err_pct": null
+   },
+   {
+    "altitude_ft": 10000,
+    "mach": 0.8,
+    "power": "Full dry",
+    "thrust_lbf": 7928,
+    "sfc": null,
+    "pyc_thrust_lbf": 8585,
+    "thrust_err_pct": 8.3,
+    "pyc_sfc": 0.921,
+    "sfc_err_pct": null
+   },
+   {
+    "altitude_ft": 10000,
+    "mach": 0.8,
+    "power": "Maximum afterburner",
+    "thrust_lbf": 13892,
+    "sfc": null,
+    "pyc_thrust_lbf": 14776,
+    "thrust_err_pct": 6.4,
+    "pyc_sfc": 1.704,
+    "sfc_err_pct": null
+   },
+   {
+    "altitude_ft": 30000,
+    "mach": 0.9,
+    "power": "Full dry",
+    "thrust_lbf": 4547,
+    "sfc": 1.009,
+    "pyc_thrust_lbf": 5395,
+    "thrust_err_pct": 18.7,
+    "pyc_sfc": 0.906,
+    "sfc_err_pct": -10.2
+   },
+   {
+    "altitude_ft": 30000,
+    "mach": 0.9,
+    "power": "Maximum afterburner",
+    "thrust_lbf": 8022,
+    "sfc": null,
+    "pyc_thrust_lbf": 9285,
+    "thrust_err_pct": 15.7,
+    "pyc_sfc": 1.613,
+    "sfc_err_pct": null
+   },
+   {
+    "altitude_ft": 30000,
+    "mach": 1.2,
+    "power": "Full dry",
+    "thrust_lbf": 5478,
+    "sfc": null,
+    "pyc_thrust_lbf": 6045,
+    "thrust_err_pct": 10.4,
+    "pyc_sfc": 0.951,
+    "sfc_err_pct": null
+   },
+   {
+    "altitude_ft": 30000,
+    "mach": 1.2,
+    "power": "Maximum afterburner",
+    "thrust_lbf": 10477,
+    "sfc": 1.886,
+    "pyc_thrust_lbf": 11074,
+    "thrust_err_pct": 5.7,
+    "pyc_sfc": 1.643,
+    "sfc_err_pct": -12.9
+   },
+   {
+    "altitude_ft": 40000,
+    "mach": 0.8,
+    "power": "Full dry",
+    "thrust_lbf": 2675,
+    "sfc": null,
+    "error": "no operating point found: Tt4 2984.6 vs 2993.7; nozzle throat not matched; mixer static pressures not matched; lp_shaft power not balanced; hp_shaft power not balanced"
+   },
+   {
+    "altitude_ft": 40000,
+    "mach": 0.8,
+    "power": "Maximum afterburner",
+    "thrust_lbf": 4654,
+    "sfc": null,
+    "error": "no operating point found: Tt4 2984.6 vs 2993.7; nozzle throat not matched; mixer static pressures not matched; lp_shaft power not balanced; hp_shaft power not balanced"
+   },
+   {
+    "altitude_ft": 40000,
+    "mach": 1.6,
+    "power": "Full dry",
+    "thrust_lbf": 4252,
+    "sfc": null,
+    "pyc_thrust_lbf": 4727,
+    "thrust_err_pct": 11.2,
+    "pyc_sfc": 1.005,
+    "sfc_err_pct": null
+   },
+   {
+    "altitude_ft": 40000,
+    "mach": 1.6,
+    "power": "Maximum afterburner",
+    "thrust_lbf": 9012,
+    "sfc": null,
+    "pyc_thrust_lbf": 9402,
+    "thrust_err_pct": 4.3,
+    "pyc_sfc": 1.659,
+    "sfc_err_pct": null
    }
   ]
  },

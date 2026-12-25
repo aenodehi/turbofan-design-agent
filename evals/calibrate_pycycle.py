@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT / "Engine_Sizing_Agent"))
 sys.path.insert(0, str(ROOT / "evals"))
 from validate_engines import ENGINES as ALL_ENGINES, REALISTIC, TT7_R  # noqa: E402
 
-ENGINES = {n: e for n, e in ALL_ENGINES.items() if e.get("thrust_ab")}   # afterburning engines only
+ENGINES = {n: ALL_ENGINES[n] for n in ("F100-PW-229", "F110-GE-129", "EJ200")}   # the calibration set
 
 # pyCycle's model module, loaded by path (both servers name their package "src")
 _spec = importlib.util.spec_from_file_location("pyc_model", ROOT / "Engine_PyCycle_Agent" / "src" / "app" / "model.py")
