@@ -3,29 +3,34 @@
 Part A runs the same design points through both models with the same
 assumptions and reports the differences. Part B repeats the real-engine
 check of validate_engines.py with pyCycle, so both models are compared with
-published F100, F110, EJ200 and F107 data on the same footing. Part C uses the
-one engine with detailed public data, the F107: station by station at the
-design point, then thrust and SFC at four flight conditions (off-design).
+published data on the same footing, for every engine in data/engines.json that
+our models can run. Part C uses the one engine with detailed public data, the
+F107: station by station at the design point, then thrust and SFC at four
+flight conditions (off-design). Part D checks F404 thrust at six flight conditions.
 
     python3 evals/compare_pycycle.py
         # prints tables; writes docs/pycycle_crosscheck.md, docs/model_validation.json
         # and web_app/api/static/model_validation.json (the app's Validation tab)
 
 Needs pyCycle installed (see Engine_PyCycle_Agent/requirements.txt).
-Takes about 8 minutes: each pyCycle design point takes a few seconds.
+Takes about 13 minutes on two cores: each pyCycle design point takes a few seconds.
 """
 from __future__ import annotations
 
 import json
+import math
+import multiprocessing
+import os
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "Engine_Sizing_Agent"))
 sys.path.insert(0, str(ROOT / "evals"))
 from src.app import design as D  # noqa: E402
-from validate_engines import (ENGINES, F107_REF, LBF_PER_KN, LBM_PER_KG, REALISTIC, SFC_SI,  # noqa: E402
+from validate_engines import (ENGINES, F107_REF, F404_FLIGHT, LBF_PER_KN, LBM_PER_KG, LIBRARY, REALISTIC, SFC_SI,  # noqa: E402
                               SOURCES, TT7_R, secondary_flows, solve_fan_pr)
 
 # pyCycle's package, loaded by path (both servers name their package "src")
@@ -102,29 +107,58 @@ def solve_pyc_fan_pr(Tt4, opr, bpr, airflow, extra, pf0):
     return x1 if abs(f1) < 2e-2 else None
 
 
-def part_b():
-    out = []
-    for name, e in ENGINES.items():
-        flows, lit = secondary_flows(name), bool(e.get("thrust_ab"))
-        cond = D.resolve_condition(0.0, 0.0, None, 0.0)
-        pf_m = solve_fan_pr(cond, e["Tt4_R"], e["opr"], e["bpr"], D.assumptions_with(flows))
+def run_engine(name):
+    """One real engine through both models."""
+    e, flows = ENGINES[name], secondary_flows(name)
+    lit = bool(e.get("thrust_ab"))
+    cond = D.resolve_condition(0.0, 0.0, None, 0.0)
+
+    def run(model, pf):
+        args = (0.0, 0, e["Tt4_R"], e["opr"], pf)
+        dry = model(*args, False, flows, e["airflow"])
+        res = {"thrust_dry": dry["thrust"], "sfc_dry": dry["tsfc"], "EGT_R": dry["EGT_R"]}
+        if lit:
+            ab = model(*args, True, flows, e["airflow"])
+            res.update(thrust_ab=ab["thrust"], sfc_ab=ab["tsfc"])
+        return res
+
+    pf_m = solve_fan_pr(cond, e["Tt4_R"], e["opr"], e["bpr"], D.assumptions_with(flows))
+    row = {"engine": name, "pi_f_basic": pf_m, "pi_f_pyc": None, "basic": run(mattingly, pf_m),
+           "published": {k: e.get(k) for k in ("thrust_dry", "sfc_dry", "EGT_R", "thrust_ab", "sfc_ab", "fan_pr")}}
+    try:
         pf_p = solve_pyc_fan_pr(e["Tt4_R"], e["opr"], e["bpr"], e["airflow"], flows, pf_m)
-
-        def run(model, pf):
-            args = (0.0, 0, e["Tt4_R"], e["opr"], pf)
-            dry = model(*args, False, flows, e["airflow"])
-            res = {"thrust_dry": dry["thrust"], "sfc_dry": dry["tsfc"], "EGT_R": dry["EGT_R"]}
-            if lit:
-                ab = model(*args, True, flows, e["airflow"])
-                res.update(thrust_ab=ab["thrust"], sfc_ab=ab["tsfc"])
-            return res
-
-        row = {"engine": name, "pi_f_basic": pf_m, "pi_f_pyc": pf_p, "basic": run(mattingly, pf_m),
-               "published": {k: e.get(k) for k in ("thrust_dry", "sfc_dry", "EGT_R", "thrust_ab", "sfc_ab", "fan_pr")}}
         if pf_p:
             row["pyc"] = run(pycycle, pf_p)
-        out.append(row)
-    return out
+            row["pi_f_pyc"] = pf_p
+    except ValueError as err:
+        row["pyc_error"] = str(err)[:200]
+    return row
+
+
+def part_d(b):
+    """F404 thrust in flight: pyCycle off-design, the engine fixed by its sea-level design point."""
+    name, ref = "F404-GE-400", F404_FLIGHT
+    e, row = ENGINES[name], next(r for r in b if r["engine"] == name)
+    if not row["pi_f_pyc"]:
+        return None
+    des = dict(DEFAULTS, **secondary_flows(name), M0=0.0, altitude_ft=0.0, Tt4=e["Tt4_R"], Tt7=TT7_R, pi_c=e["opr"],
+               pi_f=row["pi_f_pyc"], required_thrust_lbf=row["pyc"]["thrust_dry"], airflow_lbm_per_sec=None)
+    todo = [(pt, ab) for pt in ref["points"] for ab in (False, True)]
+    r = PYC_OD.run_off_design(des, [
+        {"point_id": str(i), "power_setting": "Maximum augmented" if ab else "Intermediate nonaugmented",
+         "altitude_ft": pt["altitude_ft"], "mach": pt["mach"]} for i, (pt, ab) in enumerate(todo)])
+    out = []
+    for (pt, ab), q in zip(todo, r["points"]):
+        F, fuel = pt["max_ab_lbf" if ab else "dry_lbf"], pt.get("max_ab_fuel_lbm_h" if ab else "dry_fuel_lbm_h")
+        x = {"altitude_ft": pt["altitude_ft"], "mach": pt["mach"], "power": "Maximum afterburner" if ab else "Full dry",
+             "thrust_lbf": F, "sfc": round(fuel / F, 3) if fuel else None}
+        if "error" in q:
+            x["error"] = q["error"]
+        else:
+            x.update(pyc_thrust_lbf=round(q["net_thrust_lbf"]), thrust_err_pct=round(pct(q["net_thrust_lbf"], F), 1),
+                     pyc_sfc=round(q["tsfc"], 3), sfc_err_pct=round(pct(q["tsfc"], fuel / F), 1) if fuel else None)
+        out.append(x)
+    return {"engine": name, "note": ref["note"], "source": dict(SOURCES[ref["source"]]), "points": out}
 
 
 KPA_PER_PSI, M2_PER_FT2 = 6.894757, 0.09290304
@@ -196,7 +230,7 @@ def part_c():
                        at_full_power=q["throttle_status"] != "solved")
         flight.append(row)
     return {"engine": "F107-WR-400",
-            "source": {"title": SOURCES[ref["source"]][0], "url": SOURCES[ref["source"]][1]},
+            "source": {"title": SOURCES[ref["source"]]["title"], "url": SOURCES[ref["source"]]["url"]},
             "e_c": {"basic": round(ec_b, 4), "pycycle": round(ec_p, 4)},
             "performance": [{"quantity": n, "unit": u, "reference": v, "basic": round(bv, nd), "pycycle": round(pv, nd),
                              "basic_err_pct": round(pct(bv, v), 1), "pycycle_err_pct": round(pct(pv, v), 1), "digits": nd}
@@ -215,7 +249,20 @@ QUANTITIES = (("thrust_dry", "Dry thrust", "lbf", 0), ("sfc_dry", "Dry SFC", "lb
               ("thrust_ab", "Afterburning thrust", "lbf", 0), ("sfc_ab", "Afterburning SFC", "lbm/(lbf·h)", 3))
 
 
-def build_data(a, b, c, run_s):
+def rms_summary(engines):
+    """RMS error of each model over each quantity; engines with an estimated Tt4 are left out."""
+    out = []
+    for _, label, _, _ in QUANTITIES:
+        rows = [r for e in engines if e["input_status"]["Tt4_R"]["status"] != "estimate" for r in e["rows"]
+                if r["quantity"] == label and r["pycycle_err_pct"] is not None]
+        if rows:
+            stat = lambda k: {"rms": round(math.sqrt(sum(r[k] ** 2 for r in rows) / len(rows)), 1),
+                              "mean": round(sum(r[k] for r in rows) / len(rows), 1)}
+            out.append({"quantity": label, "n": len(rows), "basic": stat("basic_err_pct"), "pycycle": stat("pycycle_err_pct")})
+    return out
+
+
+def build_data(a, b, c, f404, run_s):
     """Everything the app's Validation tab shows, as plain JSON."""
     cases = []
     for name, m, p, _ in a:
@@ -239,7 +286,9 @@ def build_data(a, b, c, run_s):
                          "basic": round(bv, nd), "basic_err_pct": round(pct(bv, pub), 1),
                          "pycycle": None if pv is None else round(pv, nd),
                          "pycycle_err_pct": None if pv is None else round(pct(pv, pub), 1)})
-        engines.append({"engine": r["engine"], "rows": rows,
+        lib = LIBRARY[r["engine"]]
+        engines.append({"engine": r["engine"], "type": lib["type"], "used_on": lib["used_on"],
+                        "model_note": lib.get("model_note", ""), "pycycle_error": r.get("pyc_error"), "rows": rows,
                         "inputs": {"opr": e["opr"], "bpr": e["bpr"], "airflow_lbm_per_sec": e["airflow"],
                                    "Tt4_R": e["Tt4_R"], "Tt4_note": e["Tt4_note"]},
                         "input_status": {k: {"status": e["provenance"][k]["status"], "note": e["provenance"][k]["note"]}
@@ -255,13 +304,18 @@ def build_data(a, b, c, run_s):
         "models": {"basic": "Mattingly single-spool, constant cp (Engine_Sizing_Agent)",
                    "pycycle": "NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent)"},
         "status_legend": {"published": "manufacturer data", "secondary": "reference work quoting the manufacturer",
-                          "range": "published as a range", "estimate": "not published"},
+                          "range": "published as a range, or two sources that disagree; midpoint used",
+                          "estimate": "not published"},
         "engine_conditions": "Sea-level static, standard day; cooling 12% and bleed 1.5% of core air "
                              "(F107: uncooled, bleed 0.5%); default component efficiencies; "
                              "fan pressure ratio solved in each model so its bypass ratio equals the published one.",
         "case_conditions": "Same inputs and assumptions in both models; airflow 100 lbm/s.",
         "engines": engines,
+        "summary": rms_summary(engines),
+        "not_run": [{"engine": n, "type": e["type"], "used_on": e["used_on"], "reason": e["not_run_reason"]}
+                    for n, e in LIBRARY.items() if not e["run"]],
         "f107": c,
+        "f404": f404,
         "cases": cases,
     }
 
@@ -293,6 +347,13 @@ def write_markdown(d):
         f = e["fan_pr_solved"]
         lines.append(f"| {e['engine']} | Fan PR (solved) | {fmt(f['published'],2) if f['published'] else '—'} | "
                      f"{fmt(f['basic'],2)} | | {fmt(f['pycycle'],2)} | |")
+    lines += ["", "Error over all engines with a known turbine temperature, %:", "",
+              "| Quantity | Engines | Basic RMS | Basic mean | pyCycle RMS | pyCycle mean |", "| --- | --- | --- | --- | --- | --- |"]
+    for x in d["summary"]:
+        lines.append(f"| {x['quantity']} | {x['n']} | {x['basic']['rms']:.1f} | {x['basic']['mean']:+.1f} | "
+                     f"{x['pycycle']['rms']:.1f} | {x['pycycle']['mean']:+.1f} |")
+    lines += ["", "Engines in the data file that the models do not run:", ""]
+    lines += [f"- {x['engine']} ({x['type'].lower()}): {x['reason'][0].lower() + x['reason'][1:]}" for x in d["not_run"]]
     c = d["f107"]
     lines += ["", "## C. F107-WR-400 in detail", "",
               f"Reference: {c['source']['title']}, {c['source']['url']}. Our models get this engine's own component "
@@ -320,16 +381,35 @@ def write_markdown(d):
         else:
             lines.append(f"| {q['condition']} | {q['thrust_kN']:.2f} | {q['sfc']:.1f} | {q['pyc_thrust_kN']:.2f}"
                          f"{' (full)' if q['at_full_power'] else ''} | {q['pyc_sfc']:.1f} | {q['sfc_err_pct']:+.1f} | {q['Tt4_K']} |")
+    f = d["f404"]
+    if f:
+        lines += ["", "## D. F404-GE-400 thrust in flight", "",
+                  f"Reference: {f['source']['title']}, {f['source']['url']}. {f['note']} pyCycle off-design, engine fixed by its "
+                  "sea-level design point with default component efficiencies.", "",
+                  "| Altitude, ft | Mach | Power | Reference thrust, lbf | pyCycle | Error % | Reference SFC | pyCycle | Error % |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for q in f["points"]:
+            head = f"| {q['altitude_ft']:,} | {q['mach']} | {q['power']} | {q['thrust_lbf']:,} | "
+            if "error" in q:
+                lines.append(head + "not solved | | | | |")
+            else:
+                sfc = f"{q['sfc']:.3f} | {q['pyc_sfc']:.3f} | {q['sfc_err_pct']:+.1f} |" if q["sfc"] else f"— | {q['pyc_sfc']:.3f} | |"
+                lines.append(head + f"{q['pyc_thrust_lbf']:,} | {q['thrust_err_pct']:+.1f} | " + sfc)
     lines += ["", f"Run time {d['run_seconds']} s."]
     return "\n".join(lines) + "\n"
 
 
 def main():
     t0 = time.time()
-    a = part_a()
-    b = part_b()
-    c = part_c()
-    d = build_data(a, b, c, time.time() - t0)
+    # One fresh process per engine and per part: pyCycle starts each solve from its last
+    # solution, so sharing a process would make the results depend on the order.
+    with ProcessPoolExecutor(max_workers=os.cpu_count(), max_tasks_per_child=1,
+                             mp_context=multiprocessing.get_context("spawn")) as pool:
+        fa, fc = pool.submit(part_a), pool.submit(part_c)
+        b = list(pool.map(run_engine, ENGINES))
+        f404 = pool.submit(part_d, b).result()
+        a, c = fa.result(), fc.result()
+    d = build_data(a, b, c, f404, time.time() - t0)
     text = write_markdown(d)
     print(text)
     (ROOT / "docs" / "pycycle_crosscheck.md").write_text(text)

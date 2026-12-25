@@ -1,6 +1,6 @@
 # pyCycle cross-check
 
-Generated 2026-12-24 by `evals/compare_pycycle.py`. Basic = Mattingly single-spool, constant cp (Engine_Sizing_Agent); pyCycle = NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent). Same inputs and assumptions in both models; airflow 100 lbm/s.
+Generated 2026-12-25 by `evals/compare_pycycle.py`. Basic = Mattingly single-spool, constant cp (Engine_Sizing_Agent); pyCycle = NASA pyCycle two-spool, real gas (Engine_PyCycle_Agent). Same inputs and assumptions in both models; airflow 100 lbm/s.
 
 ## A. Same design points
 
@@ -29,7 +29,7 @@ Sea-level static, standard day; cooling 12% and bleed 1.5% of core air (F107: un
 | F100-PW-229 | Dry SFC, lbm/(lbf·h) | 0.76 | 0.833 | +9.6 | 0.666 | -12.3 |
 | F100-PW-229 | Afterburning thrust, lbf | 29100 | 29566 | +1.6 | 30323 | +4.2 |
 | F100-PW-229 | Fan PR (solved) | — | 4.15 | | 4.32 | |
-| F110-GE-129 | Afterburning thrust, lbf | 29000 | 30757 | +6.1 | 31574 | +8.9 |
+| F110-GE-129 | Afterburning thrust, lbf | 29000 | 30757 | +6.1 | 31573 | +8.9 |
 | F110-GE-129 | Fan PR (solved) | — | 3.63 | | 3.78 | |
 | EJ200 | Dry thrust, lbf | 13500 | 14835 | +9.9 | 15146 | +12.2 |
 | EJ200 | Dry SFC, lbm/(lbf·h) | 0.775 | 0.894 | +15.4 | 0.752 | -3.0 |
@@ -40,6 +40,73 @@ Sea-level static, standard day; cooling 12% and bleed 1.5% of core air (F107: un
 | F107-WR-400 | Dry SFC, lbm/(lbf·h) | 0.6831 | 0.737 | +7.9 | 0.569 | -16.8 |
 | F107-WR-400 | Exhaust gas temperature, °R | 1589.4 | 1623 | +2.1 | 1594 | +0.3 |
 | F107-WR-400 | Fan PR (solved) | — | 2.47 | | 2.46 | |
+| F404-GE-400 | Dry thrust, lbf | 10600 | 11616 | +9.6 | 11793 | +11.3 |
+| F404-GE-400 | Dry SFC, lbm/(lbf·h) | 0.815 | 0.881 | +8.1 | 0.72 | -11.7 |
+| F404-GE-400 | Afterburning thrust, lbf | 16000 | 17202 | +7.5 | 17591 | +9.9 |
+| F404-GE-400 | Afterburning SFC, lbm/(lbf·h) | 1.84 | 1.659 | -9.8 | 1.507 | -18.1 |
+| F404-GE-400 | Fan PR (solved) | 4.10 | 4.36 | | 4.51 | |
+| F414-GE-400 | Dry thrust, lbf | 13000 | 15179 | +16.8 | 15517 | +19.4 |
+| F414-GE-400 | Afterburning thrust, lbf | 22000 | 21631 | -1.7 | 22146 | +0.7 |
+| F414-GE-400 | Fan PR (solved) | — | 5.15 | | 5.37 | |
+| RM12 | Dry thrust, lbf | 12140 | 12527 | +3.2 | 12726 | +4.8 |
+| RM12 | Dry SFC, lbm/(lbf·h) | 0.844 | 0.88 | +4.3 | 0.717 | -15.1 |
+| RM12 | Afterburning thrust, lbf | 18100 | 18542 | +2.4 | 18973 | +4.8 |
+| RM12 | Afterburning SFC, lbm/(lbf·h) | 1.79 | 1.648 | -8.0 | 1.496 | -16.4 |
+| RM12 | Fan PR (solved) | — | 4.46 | | 4.62 | |
+| M88-2 | Dry thrust, lbf | 11240 | 13407 | +19.3 | 13722 | +22.1 |
+| M88-2 | Dry SFC, lbm/(lbf·h) | 0.78 | 0.949 | +21.7 | 0.807 | +3.4 |
+| M88-2 | Afterburning thrust, lbf | 16860 | 18364 | +8.9 | 18764 | +11.3 |
+| M88-2 | Afterburning SFC, lbm/(lbf·h) | 1.66 | 1.562 | -5.9 | 1.419 | -14.5 |
+| M88-2 | Fan PR (solved) | — | 5.29 | | 5.48 | |
+| F100-PW-100 | Dry thrust, lbf | 14670 | 14850 | +1.2 | 14979 | +2.1 |
+| F100-PW-100 | Dry SFC, lbm/(lbf·h) | 0.72 | 0.761 | +5.7 | 0.607 | -15.7 |
+| F100-PW-100 | Afterburning thrust, lbf | 23830 | 24579 | +3.1 | 25178 | +5.7 |
+| F100-PW-100 | Afterburning SFC, lbm/(lbf·h) | 2.5 | 1.853 | -25.9 | 1.68 | -32.8 |
+| F100-PW-100 | Fan PR (solved) | — | 3.27 | | 3.36 | |
+| TF30-P-100 | Dry thrust, lbf | 15300 | 14924 | -2.5 | 14947 | -2.3 |
+| TF30-P-100 | Dry SFC, lbm/(lbf·h) | 0.67 | 0.737 | +10.0 | 0.565 | -15.7 |
+| TF30-P-100 | Afterburning thrust, lbf | 25100 | 25963 | +3.4 | 26576 | +5.9 |
+| TF30-P-100 | Afterburning SFC, lbm/(lbf·h) | 2.5 | 2.028 | -18.9 | 1.841 | -26.3 |
+| TF30-P-100 | Fan PR (solved) | 2.43 | 2.70 | | 2.76 | |
+| RD-33 | Dry thrust, lbf | 11230 | 12971 | +15.5 | 13157 | +17.2 |
+| RD-33 | Dry SFC, lbm/(lbf·h) | 0.77 | 0.857 | +11.4 | 0.709 | -7.9 |
+| RD-33 | Afterburning thrust, lbf | 18285 | 19580 | +7.1 | 20007 | +9.4 |
+| RD-33 | Afterburning SFC, lbm/(lbf·h) | 1.975 | 1.712 | -13.3 | 1.556 | -21.2 |
+| RD-33 | Fan PR (solved) | — | 3.98 | | 4.10 | |
+| AL-31F | Dry thrust, lbf | 17200 | 18721 | +8.8 | 18979 | +10.3 |
+| AL-31F | Dry SFC, lbm/(lbf·h) | 0.78 | 0.831 | +6.6 | 0.683 | -12.4 |
+| AL-31F | Afterburning thrust, lbf | 27560 | 28831 | +4.6 | 29487 | +7.0 |
+| AL-31F | Afterburning SFC, lbm/(lbf·h) | 1.96 | 1.726 | -11.9 | 1.568 | -20.0 |
+| AL-31F | Fan PR (solved) | — | 3.90 | | 4.02 | |
+| F125-GA-100 | Dry thrust, lbf | 6295 | 7125 | +13.2 | 7217 | +14.6 |
+| F125-GA-100 | Dry SFC, lbm/(lbf·h) | 0.8 | 0.874 | +9.2 | 0.72 | -10.0 |
+| F125-GA-100 | Afterburning thrust, lbf | 9240 | 10720 | +16.0 | 10944 | +18.4 |
+| F125-GA-100 | Afterburning SFC, lbm/(lbf·h) | 2.06 | 1.735 | -15.8 | 1.578 | -23.4 |
+| F125-GA-100 | Fan PR (solved) | — | 3.84 | | 3.93 | |
+| F124-GA-100 | Dry thrust, lbf | 6300 | 7214 | +14.5 | 7301 | +15.9 |
+| F124-GA-100 | Dry SFC, lbm/(lbf·h) | 0.81 | 0.872 | +7.6 | 0.712 | -12.1 |
+| F124-GA-100 | Fan PR (solved) | 2.50 | 3.84 | | 3.94 | |
+
+Error over all engines with a known turbine temperature, %:
+
+| Quantity | Engines | Basic RMS | Basic mean | pyCycle RMS | pyCycle mean |
+| --- | --- | --- | --- | --- | --- |
+| Dry thrust | 11 | 12.0 | +10.3 | 13.2 | +11.5 |
+| Dry SFC | 11 | 11.2 | +10.3 | 11.9 | -10.4 |
+| Exhaust gas temperature | 1 | 2.1 | +2.1 | 0.3 | +0.3 |
+| Afterburning thrust | 9 | 7.5 | +6.4 | 9.7 | +8.8 |
+| Afterburning SFC | 8 | 14.8 | -13.3 | 22.1 | -21.3 |
+
+Engines in the data file that the models do not run:
+
+- F110-GE-100 (mixed-flow turbofan, afterburning): turbine temperature not found; sources disagree on dry thrust by 10%
+- F404-GE-402 (mixed-flow turbofan, afterburning): turbine temperature not found
+- F118-GE-100 (mixed-flow turbofan, dry): bypass ratio and turbine temperature not found
+- RM8B (mixed-flow turbofan, afterburning): airflow and turbine temperature not found
+- Adour Mk 871 (mixed-flow turbofan, dry): turbine temperature not found
+- TF30-P-3 (mixed-flow turbofan, afterburning): the turbine temperature we found (1,144 K) looks too low to trust
+- CFM56-3 (separate-flow turbofan): separate exhaust nozzles; our models mix the two streams
+- J57-19W (turbojet): a turbojet has no bypass flow; our models need a fan
 
 ## C. F107-WR-400 in detail
 
@@ -81,4 +148,23 @@ Flight and throttle points, pyCycle off-design, engine fixed by the design point
 | 15,000 ft, Mach 0.7 | 1.36 | 26.0 | 1.36 | 23.6 | -9.2 | 1214 |
 | 15,000 ft, Mach 0.7 | 1.14 | 25.9 | 1.14 | 24.0 | -7.3 | 1155 |
 
-Run time 522 s.
+## D. F404-GE-400 thrust in flight
+
+Reference: NASA report 19900002425, measurement effects on calculated in-flight thrust, F404-GE-400, Tables 2 and 3, https://ntrs.nasa.gov/citations/19900002425. Net thrust from GE's engine simulation, which is based on ground and altitude-cell tests; not flight measurements. Mass flow-temperature method. pyCycle off-design, engine fixed by its sea-level design point with default component efficiencies.
+
+| Altitude, ft | Mach | Power | Reference thrust, lbf | pyCycle | Error % | Reference SFC | pyCycle | Error % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10,000 | 0.4 | Full dry | 7,318 | 8,447 | +15.4 | — | 0.826 | |
+| 10,000 | 0.4 | Maximum afterburner | 11,664 | 13,436 | +15.2 | — | 1.609 | |
+| 10,000 | 0.8 | Full dry | 7,928 | 8,585 | +8.3 | — | 0.921 | |
+| 10,000 | 0.8 | Maximum afterburner | 13,892 | 14,776 | +6.4 | — | 1.704 | |
+| 30,000 | 0.9 | Full dry | 4,547 | 5,395 | +18.7 | 1.009 | 0.906 | -10.2 |
+| 30,000 | 0.9 | Maximum afterburner | 8,022 | 9,285 | +15.7 | — | 1.613 | |
+| 30,000 | 1.2 | Full dry | 5,478 | 6,045 | +10.4 | — | 0.951 | |
+| 30,000 | 1.2 | Maximum afterburner | 10,477 | 11,074 | +5.7 | 1.886 | 1.643 | -12.9 |
+| 40,000 | 0.8 | Full dry | 2,675 | not solved | | | | |
+| 40,000 | 0.8 | Maximum afterburner | 4,654 | not solved | | | | |
+| 40,000 | 1.6 | Full dry | 4,252 | 4,727 | +11.2 | — | 1.005 | |
+| 40,000 | 1.6 | Maximum afterburner | 9,012 | 9,402 | +4.3 | — | 1.659 | |
+
+Run time 766 s.

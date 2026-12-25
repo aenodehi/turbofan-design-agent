@@ -186,7 +186,7 @@ document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{tab(b.datase
 /* ---------- validation tab: model accuracy on real engines ---------- */
 let VALID=null;
 /* How solid a published value is: manufacturer data, a reference quoting it, a range, or an estimate. */
-const ST={published:["P","manufacturer data"],secondary:["S","reference work quoting the manufacturer"],range:["R","published as a range"],estimate:["E","not published"]};
+const ST={published:["P","manufacturer data"],secondary:["S","reference work quoting the manufacturer"],range:["R","published range, or two sources that disagree; midpoint used"],estimate:["E","not published"]};
 const stTag=(s,note)=>s&&ST[s]?`<span class="pill ${s=="published"?"p-ok":s=="estimate"?"p-bad":""}" style="font-size:10px;padding:0 5px" title="${esc(ST[s][1]+(note?": "+note:""))}">${ST[s][0]}</span>`:"";
 const errCell=e=>{if(e==null)return'<td class="mut">—</td>';const a=Math.abs(e);const c=a<=5?"v-ok":a<=10?"v-warn":"v-bad";return`<td class="${c}">${sgn(e)}</td>`};
 /* F107: the one engine with public component data and flight data. */
@@ -206,6 +206,38 @@ function f107HTML(f){
   for(const x of f.stations)h+=`<tr><td>${esc(x.station)} ${esc(x.name)}</td><td>${cell(x.reference,[])}</td><td>${cell(x.basic,x.given)}</td><td>${cell(x.pycycle,x.given)}</td></tr>`;
   return h+`</tbody></table></details>
 <p class="small" style="margin:8px 0 0"><b>What this means.</b> With known component data, thrust and exhaust temperature agree closely, and pyCycle follows the change of SFC with speed, altitude and throttle. Its SFC stays 5–10% low. Two causes are visible here: the model puts less air through the core than the real engine, and it burns less fuel per unit of core air.</p></div>`}
+/* All real engines: one row each with the model errors; a click opens the engine. */
+const VQ=["Dry thrust","Dry SFC","Afterburning thrust","Afterburning SFC"];
+function enginesHTML(d){
+  const est=e=>((e.input_status||{}).Tt4_R||{}).status=="estimate",q=(e,l)=>e.rows.find(r=>r.quantity==l);
+  let h=`<div class="card"><h2>Real engines: published vs models</h2><p class="mut small" style="margin:0 0 6px">Model error in %, plus means too high. Select an engine to see its real values, model results and sources.</p>
+<div style="overflow-x:auto"><table><thead><tr><th rowspan="2">Engine</th>${VQ.map(l=>`<th colspan="2">${l}</th>`).join("")}</tr><tr>${VQ.map(()=>"<th>Basic</th><th>pyCycle</th>").join("")}</tr></thead><tbody>`;
+  d.engines.forEach((e,i)=>{
+    h+=`<tr><td><button aria-expanded="false" aria-controls="veng${i}" onclick="engToggle(this)" style="padding:2px 8px;text-align:left"><b>${esc(e.engine)}</b>${est(e)?" *":""}</button>${e.used_on?`<div class="mut small">${esc(e.used_on)}</div>`:""}</td>${VQ.map(l=>{const r=q(e,l);return errCell(r?r.basic_err_pct:null)+errCell(r?r.pycycle_err_pct:null)}).join("")}</tr>
+<tr id="veng${i}" hidden><td colspan="${1+2*VQ.length}">${engineHTML(e)}</td></tr>`});
+  h+="</tbody>";
+  if(d.summary){const row=(t,k)=>`<tr><td>${t}</td>${VQ.map(l=>{const x=d.summary.find(y=>y.quantity==l);return["basic","pycycle"].map(m=>`<td>${x?(k=="rms"?num(x[m].rms,1)+"%":sgn(x[m].mean)):"—"}</td>`).join("")}).join("")}</tr>`;
+    h+=`<tfoot>${row("<b>Typical error (RMS)</b>","rms")}${row("<b>Average error</b>","mean")}</tfoot>`}
+  h+=`</table></div><p class="mut small" style="margin:6px 0 0">* Turbine temperature is not published, so we estimated it. These engines are left out of the last two rows.</p>`;
+  if((d.not_run||[]).length)h+=`<details style="margin-top:8px"><summary class="small">Engines we have data for but cannot run yet (${d.not_run.length})</summary><table><thead><tr><th>Engine</th><th>Type</th><th>Why not</th></tr></thead><tbody>${d.not_run.map(x=>`<tr><td>${esc(x.engine)}</td><td>${esc(x.type)}</td><td>${esc(x.reason)}</td></tr>`).join("")}</tbody></table></details>`;
+  return h}
+function engToggle(b){const r=$(b.getAttribute("aria-controls"));r.hidden=!r.hidden;b.setAttribute("aria-expanded",String(!r.hidden))}
+function engineHTML(e){
+  const f=e.fan_pr_solved,st=e.input_status||{},tg=k=>st[k]?` ${stTag(st[k].status,st[k].note)}`:"";
+  let h=`<table><thead><tr><th>Quantity</th><th>Real engine</th><th>Basic</th><th>Error</th><th>pyCycle</th><th>Error</th></tr></thead><tbody>`;
+  for(const r of e.rows){const nd=r.unit.startsWith("lbm")?3:0;
+    h+=`<tr><td>${esc(r.quantity)} <span class="mut small">${esc(r.unit)}</span></td><td>${num(r.published,nd)} ${stTag(r.status,r.note)}</td><td>${num(r.basic,nd)}</td>${errCell(r.basic_err_pct)}<td>${num(r.pycycle,nd)}</td>${errCell(r.pycycle_err_pct)}</tr>`}
+  const notes=[...e.rows.map(r=>[r.quantity,r.note]),...Object.entries({opr:"Pressure ratio",bpr:"Bypass ratio",airflow:"Airflow",Tt4_R:"Turbine temperature"}).map(([k,l])=>[l,(st[k]||{}).note])].filter(x=>x[1]);
+  h+=`</tbody></table><p class="small" style="margin:6px 0">${e.type?`${esc(e.type)}. `:""}Inputs: overall pressure ratio ${num(e.inputs.opr,1)}${tg("opr")}, bypass ratio ${num(e.inputs.bpr,2)}${tg("bpr")}, airflow ${num(e.inputs.airflow_lbm_per_sec,0)} lbm/s${tg("airflow")}, Tt4 ${num(e.inputs.Tt4_R,0)} °R${tg("Tt4_R")}. Fan pressure ratio solved: basic ${num(f.basic,2)}, pyCycle ${num(f.pycycle,2)}, published ${f.published?num(f.published,2):"—"}.${e.model_note?` ${esc(e.model_note)}`:""}${e.pycycle_error?` pyCycle did not solve: ${esc(e.pycycle_error)}`:""}</p>`;
+  if(notes.length)h+=`<p class="mut small" style="margin:0 0 6px">${notes.map(([l,n])=>`${esc(l)}: ${esc(n)}`).join(". ")}.</p>`;
+  h+=`<p class="mut small" style="margin:0 0 6px">${Object.entries(ST).map(([k,v])=>`${stTag(k)} ${v[1]}`).join(" · ")}</p>`;
+  return h+`<p class="small" style="margin:0">Sources: ${(e.sources||[]).map(x=>typeof x=="string"?esc(x):`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join("; ")}</p>`}
+/* F404: thrust in flight, dry and afterburning. */
+function f404HTML(f){
+  let h=`<div class="card"><h2>${esc(f.engine)}: thrust in flight</h2><p class="mut small" style="margin:0 0 6px">pyCycle off-design, with the engine fixed by its sea-level design point. Source: <a href="${esc(f.source.url)}" target="_blank" rel="noopener">${esc(f.source.title)}</a>. ${esc(f.note)}</p>
+<table><thead><tr><th>Altitude, ft</th><th>Mach</th><th>Power</th><th>Reference thrust, lbf</th><th>pyCycle</th><th>Error</th><th>Reference SFC</th><th>pyCycle</th><th>Error</th></tr></thead><tbody>`;
+  for(const q of f.points)h+=`<tr><td>${num(q.altitude_ft,0)}</td><td>${num(q.mach,1)}</td><td>${esc(q.power)}</td><td>${num(q.thrust_lbf,0)}</td>${q.error?'<td colspan="5" class="mut">not solved</td>':`<td>${num(q.pyc_thrust_lbf,0)}</td>${errCell(q.thrust_err_pct)}<td>${q.sfc?num(q.sfc,3):"—"}</td><td>${num(q.pyc_sfc,3)}</td>${errCell(q.sfc_err_pct)}`}</tr>`;
+  return h+"</tbody></table></div>"}
 async function loadValidation(){
   if(VALID)return;
   try{const r=await fetch("model_validation.json",{cache:"no-cache"});if(!r.ok)throw new Error(r.status);VALID=await r.json()}
@@ -214,15 +246,9 @@ async function loadValidation(){
 <p class="small" style="margin:0 0 6px">We give each model a real engine's published inputs and compare its results with the published performance. This checks the models themselves; it does not depend on your design.</p>
 <p class="mut small" style="margin:0">Models: <b>Basic</b> = ${esc(d.models.basic)}; <b>pyCycle</b> = ${esc(d.models.pycycle)}. ${esc(d.engine_conditions)} Generated ${esc(d.generated)} by <code>${esc(d.script)}</code>.</p>
 <p class="small" style="margin:6px 0 0"><span class="v-ok vk">within 5%</span> <span class="v-warn vk">5–10%</span> <span class="v-bad vk">over 10%</span></p></div>`;
-  h+=`<div class="card"><h2>Real engines: published vs models</h2><table><thead><tr><th>Engine</th><th>Quantity</th><th>Published</th><th>Basic</th><th>Error</th><th>pyCycle</th><th>Error</th></tr></thead><tbody>`;
-  for(const e of d.engines){e.rows.forEach((r,i)=>{const nd=r.unit.startsWith("lbm")?3:0;
-    h+=`<tr>${i==0?`<td rowspan="${e.rows.length}"><b>${esc(e.engine)}</b></td>`:""}<td>${esc(r.quantity)} <span class="mut small">${esc(r.unit)}</span></td><td title="${esc(r.note||"")}">${num(r.published,nd)} ${stTag(r.status)}</td><td>${num(r.basic,nd)}</td>${errCell(r.basic_err_pct)}<td>${num(r.pycycle,nd)}</td>${errCell(r.pycycle_err_pct)}</tr>`})}
-  h+=`</tbody></table><details style="margin-top:8px"><summary class="small">Engine inputs and sources</summary><p class="mut small" style="margin:4px 0">${Object.entries(ST).map(([k,v])=>`${stTag(k)} ${v[1]}`).join(" · ")}. Hover a tag for its note.</p><table><thead><tr><th>Engine</th><th>OPR</th><th>BPR</th><th>Airflow, lbm/s</th><th>Tt4, °R</th><th>Fan PR solved (basic / pyCycle / published)</th><th>Sources</th></tr></thead><tbody>`;
-  for(const e of d.engines){const f=e.fan_pr_solved,st=e.input_status||{},tg=k=>st[k]?` ${stTag(st[k].status,st[k].note)}`:"";
-    const src=(e.sources||[]).map(x=>typeof x=="string"?esc(x):`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join("<br>");
-    h+=`<tr><td>${esc(e.engine)}</td><td>${num(e.inputs.opr,1)}${tg("opr")}</td><td>${num(e.inputs.bpr,2)}${tg("bpr")}</td><td>${num(e.inputs.airflow_lbm_per_sec,0)}${tg("airflow")}</td><td>${num(e.inputs.Tt4_R,0)}${tg("Tt4_R")}</td><td>${num(f.basic,2)} / ${num(f.pycycle,2)} / ${f.published?num(f.published,2):"—"}</td><td class="small">${src}</td></tr>`}
-  h+=`</tbody></table></details>
+  h+=enginesHTML(d)+`
 <p class="small" style="margin:8px 0 0"><b>What this means.</b> The basic model uses constant gas properties, which overstates fuel flow; pyCycle uses real gas properties and removes that error. pyCycle uses the duct losses and nozzle coefficient from NASA's own pyCycle example. The remaining error (thrust high, SFC low in pyCycle) comes mostly from engine-specific technology levels and uncertain published inputs, and partly from the model itself (see the F107 below). Among the inputs, what matters most is turbine inlet temperature: 100 R lower cuts dry thrust by about 4%. Both models are conceptual-design fidelity.</p></div>`;
+  if(d.f404)h+=f404HTML(d.f404);
   if(d.f107)h+=f107HTML(d.f107);
   h+=`<div class="card"><h2>Basic model vs pyCycle on the same design points</h2><p class="mut small" style="margin:0 0 6px">${esc(d.case_conditions)} Differences are pyCycle relative to basic (a difference between models, not an error against data).</p><table><thead><tr><th>Case</th><th>Specific thrust basic / pyCycle</th><th>Δ</th><th>TSFC basic / pyCycle</th><th>Δ</th><th>BPR basic / pyCycle</th><th>Δ</th></tr></thead><tbody>`;
   for(const c of d.cases){const m=c.basic,p=c.pycycle;
